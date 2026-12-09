@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SO-101 机械臂 · 从电机控制到机械臂运动</title>
+<style>
+:root{
+  --bg:#0b0c0f;
+  --panel:#121418;
+  --panel2:#16181d;
+  --line:#1f232b;
+  --line-soft:#262a33;
+  --text:#eceef2;
+  --muted:#8a919d;
+  --faint:#5b6270;
+  --accent:#6366f1;
+  --accent-soft:rgba(99,102,241,.14);
+  --down:#f59e0b;
+  --up:#22d3ee;
+  --ok:#34d399;
+  --warn:#f87171;
+  --font:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",Roboto,Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Cascadia Code",monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:var(--font);color:var(--text);background:var(--bg);line-height:1.65;min-height:100vh;-webkit-font-smoothing:antialiased}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+::selection{background:rgba(99,102,241,.3)}
+
+/* ---------- 侧栏 ---------- */
+.side{
+  position:fixed;inset:0 auto 0 0;width:236px;padding:24px 16px;
+  border-right:1px solid var(--line);background:rgba(11,12,15,.9);
+  backdrop-filter:blur(6px);display:flex;flex-direction:column;gap:20px;z-index:50;overflow-y:auto;
+}
+.brand{padding:0 8px}
+.brand .mark{font-family:var(--mono);font-weight:700;font-size:12px;color:var(--accent);letter-spacing:1px}
+.brand h1{font-size:15px;font-weight:700;margin-top:4px;letter-spacing:.2px}
+.brand small{font-size:11px;color:var(--faint)}
+nav{display:flex;flex-direction:column;gap:2px}
+.nav-item{
+  display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;
+  color:var(--muted);font-size:13px;cursor:pointer;border:1px solid transparent;
+  transition:background .15s,color .15s;
+}
+.nav-item:hover{background:var(--panel2);color:var(--text)}
+.nav-item .no{font-family:var(--mono);font-size:11px;color:var(--faint);width:16px;flex:0 0 auto}
+.nav-item b{font-weight:600}
+.nav-item.active{color:var(--text);background:var(--panel2);border-color:var(--line)}
+.nav-item.active .no{color:var(--accent)}
+.nav-item.active::after{content:"";position:absolute;right:-16px;width:2px;height:20px;background:var(--accent)}
+.side .legend{margin-top:auto;padding:12px 10px;font-size:11px;color:var(--faint);border-top:1px solid var(--line)}
+.side .legend .row{display:flex;align-items:center;gap:8px;margin:5px 0}
+.dot{width:8px;height:8px;border-radius:50%;flex:0 0 auto}
+
+/* ---------- 主区 ---------- */
+.main{margin-left:236px;padding:0 48px 100px;max-width:1120px}
+.topbar{
+  position:sticky;top:0;z-index:40;margin:0 -48px;padding:14px 48px;
+  display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+  background:rgba(11,12,15,.85);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);
+}
+.topbar .t{font-size:15px;font-weight:700}
+.topbar .s{font-size:11.5px;color:var(--faint)}
+.topbar .spacer{flex:1}
+.btn{
+  display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border-radius:8px;cursor:pointer;
+  border:1px solid var(--line);background:var(--panel2);color:var(--text);
+  font-size:12.5px;font-weight:600;font-family:var(--font);transition:.15s;
+}
+.btn:hover{background:#1d2026;border-color:var(--line-soft)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{background:#5457e8}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.ghost{background:transparent}
+
+/* ---------- 章节 ---------- */
+.hero{padding:46px 0 6px}
+.hero h2{font-size:30px;font-weight:800;letter-spacing:-.5px}
+.hero p{color:var(--muted);margin-top:10px;font-size:14px;max-width:760px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.chip{font-family:var(--mono);font-size:11px;padding:5px 11px;border-radius:7px;border:1px solid var(--line);color:var(--muted);background:var(--panel)}
+
+.step{padding-top:70px;scroll-margin-top:80px}
+.step-head{display:flex;align-items:flex-start;gap:14px;margin-bottom:20px}
+.step-head .big{
+  width:44px;height:44px;border-radius:10px;flex:0 0 auto;display:grid;place-items:center;
+  font-family:var(--mono);font-weight:700;font-size:17px;background:var(--accent-soft);color:var(--accent);
+}
+.step-head h3{font-size:21px;font-weight:750;letter-spacing:-.3px}
+.step-head .en{font-family:var(--mono);font-size:10.5px;color:var(--faint);letter-spacing:1.2px;text-transform:uppercase;margin-bottom:3px}
+.step-head p{color:var(--muted);font-size:13px;margin-top:5px;max-width:760px}
+
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px 22px;margin-bottom:14px}
+.card h4{font-size:14px;font-weight:700;margin-bottom:3px;display:flex;align-items:center;gap:8px}
+.card h4 .tag{font-size:10px;font-family:var(--mono);color:var(--faint);font-weight:500;letter-spacing:.5px}
+.card .desc{font-size:12.5px;color:var(--muted);margin-bottom:16px;max-width:820px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media(max-width:900px){.grid2,.grid3{grid-template-columns:1fr}}
+
+.svgbox{width:100%;overflow:hidden;border-radius:10px;background:var(--panel2);border:1px solid var(--line)}
+.svgbox svg{display:block;width:100%;height:auto}
+.mono{font-family:var(--mono)}
+.flow-line{stroke-dasharray:4 6;animation:dash 1.4s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-20}}
+
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:12px;color:var(--muted)}
+.kv b{color:var(--text);font-family:var(--mono);font-weight:600}
+table.reg{width:100%;border-collapse:collapse;font-size:11.5px;font-family:var(--mono)}
+table.reg th,table.reg td{padding:6px 9px;border-bottom:1px solid var(--line);text-align:left}
+table.reg th{color:var(--faint);font-weight:600;font-size:10px;letter-spacing:.5px}
+table.reg td{color:var(--muted)}
+table.reg td.hl{color:var(--up)}
+
+.ctl{display:flex;align-items:center;gap:12px;margin:9px 0}
+.ctl label{width:18px;font-family:var(--mono);font-weight:700;font-size:12.5px}
+.ctl input[type=range]{flex:1;-webkit-appearance:none;height:5px;border-radius:3px;background:#23272f;outline:none}
+.ctl input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid var(--accent);cursor:pointer}
+.ctl output{font-family:var(--mono);font-size:12.5px;min-width:30px;text-align:right;color:var(--text)}
+
+.toggle{display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;color:var(--muted);user-select:none}
+.toggle .tr{width:34px;height:18px;border-radius:10px;background:#23272f;position:relative;transition:.18s}
+.toggle .tr::after{content:"";position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#8a919d;transition:.18s}
+.toggle input{display:none}
+.toggle input:checked + .tr{background:var(--accent)}
+.toggle input:checked + .tr::after{left:18px;background:#fff}
+
+/* 原子动作 / 模式卡片 */
+.tile{border:1px solid var(--line);border-radius:10px;padding:13px 14px;background:var(--panel2);transition:.15s}
+.tile:hover{border-color:var(--line-soft)}
+.tile b{display:block;font-size:13px;margin-bottom:4px}
+.tile p{font-size:11.5px;color:var(--muted);line-height:1.55}
+.tile .mno{font-family:var(--mono);font-size:10px;color:var(--faint)}
+.tile .badge{float:right;font-size:9.5px;padding:2px 7px;border-radius:6px;background:var(--accent-soft);color:var(--accent);font-family:var(--mono)}
+
+/* 命令追踪 */
+.trace{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-bottom:14px}
+@media(max-width:900px){.trace{grid-template-columns:repeat(3,1fr)}}
+.tcell{border:1px solid var(--line);border-radius:9px;padding:10px 11px;background:var(--panel2);font-size:11px;color:var(--muted);transition:.2s}
+.tcell .k{font-family:var(--mono);font-size:9.5px;color:var(--faint);letter-spacing:.5px;margin-bottom:3px}
+.tcell .v{font-family:var(--mono);font-size:11.5px;color:var(--text)}
+.tcell.on{border-color:var(--accent);background:var(--accent-soft)}
+.tcell.on .v{color:var(--accent)}
+
+.foot{font-size:11px;color:var(--faint);margin-top:10px}
+.refs{font-size:11.5px;color:var(--muted);line-height:1.9}
+.refs li{margin-left:18px}
+
+.reveal{opacity:1}
+
+.readout{font-family:var(--mono);font-size:12px;color:var(--muted);margin-top:10px;line-height:1.9}
+.readout b{color:var(--text);font-weight:600}
+.pill{display:inline-block;padding:1px 8px;border-radius:6px;font-family:var(--mono);font-size:10.5px}
+.pill.ok{background:rgba(52,211,153,.14);color:var(--ok)}
+.pill.warn{background:rgba(248,113,113,.14);color:var(--warn)}
+
+@media(max-width:860px){
+  .side{position:static;width:100%;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px}
+  nav{flex-direction:row;flex-wrap:wrap}
+  .side .legend{display:none}
+  .main{margin-left:0;padding:0 16px 70px}
+  .topbar{margin:0 -16px;padding:12px 16px}
+}
+</style>
+</head>
+<body>
+
+<aside class="side">
+  <div class="brand">
+    <div class="mark">SO-101</div>
+    <h1>机械臂数据流</h1>
+    <small>从电机控制到机械臂运动</small>
+  </div>
+  <nav id="nav">
+    <div class="nav-item active" data-target="overview"><span class="no">◎</span><b>总览</b></div>
+    <div class="nav-item" data-target="step-1"><span class="no">1</span><b>电机 SDK</b></div>
+    <div class="nav-item" data-target="step-2"><span class="no">2</span><b>通信抽象层</b></div>
+    <div class="nav-item" data-target="step-3"><span class="no">3</span><b>机器人抽象</b></div>
+    <div class="nav-item" data-target="step-4"><span class="no">4</span><b>用户接口层</b></div>
+    <div class="nav-item" data-target="step-5"><span class="no">5</span><b>Skills · 运动学</b></div>
+  </nav>
+  <div class="legend">
+    <div class="row"><span class="dot" style="background:var(--down)"></span> 下行指令（目标）</div>
+    <div class="row"><span class="dot" style="background:var(--up)"></span> 上行反馈（状态）</div>
+  </div>
+</aside>
+
+<main class="main">
+
+  <div class="topbar">
+    <div>
+      <div class="t">从电机控制到机械臂运动</div>
+    </div>
+    <div class="spacer"></div>
+    <a class="btn" href="so101-agents.html">查看模型链路 →</a>
+    <button class="btn" id="btn-loop">重播数据流</button>
+    <button class="btn primary" id="btn-play">▶ 播放完整旅程</button>
+  </div>
+
+  <div class="hero reveal">
+    <h2>SO-101 数据流全链路</h2>
+    <p>以「把红块搬到黄块上」为例，看一条坐标指令如何层层转化：板坐标 → 关节角 → 归一化原始值 → 串口报文 → PID 力矩，位置反馈再原路返回。</p>
+  </div>
+
+  <!-- ============ 总览 ============ -->
+  <section class="step" id="overview" style="padding-top:38px">
+    <div class="card reveal">
+      <div class="desc">点击任一层卡片可跳转到对应可视化。</div>
+      <div class="svgbox" id="overview-box"></div>
+    </div>
+  </section>
+
+  <!-- ============ 第一步：电机 SDK ============ -->
+  <section class="step" id="step-1">
+    <div class="step-head reveal">
+      <div class="big">1</div>
+      <div>
+        <div class="en">Motor SDK · Feetech STS3215</div>
+        <p>SO-101 的 6 个关节（含夹爪）都是飞特 <b>STS3215</b> 磁编码串口总线舵机，自带位置闭环（PID）和半双工 TTL 串行总线——整条链路最底层的执行单元。</p>
+      </div>
+    </div>
+
+    <div class="card reveal">
+      <h4>PID 位置闭环 <span class="tag">寄存器 21/22/23</span></h4>
+      <div class="desc">磁编码器读回当前位置，与目标求误差，经 P / D / I 计算力矩驱动电机。拖动滑杆观察阶跃响应变化。</div>
+      <div class="grid2">
+        <div class="svgbox"><svg id="pid-loop" viewBox="0 0 560 330"></svg></div>
+        <div>
+          <div class="ctl"><label>P</label><input type="range" id="pid-p" min="0" max="80" value="16"><output id="pid-pv">16</output></div>
+          <div class="ctl"><label>D</label><input type="range" id="pid-d" min="0" max="80" value="32"><output id="pid-dv">32</output></div>
+          <div class="ctl"><label>I</label><input type="range" id="pid-i" min="0" max="30" value="0"><output id="pid-iv">0</output></div>
+          <div class="svgbox"><svg id="pid-plot" viewBox="0 0 560 170"></svg></div>
+          <div class="foot">本机实测（servo_pid_backup.json）：<span class="mono">P=16 · D=32 · I=0</span>；夹爪力矩限幅 500，其余 1000。曲线为教学示意模型。</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card reveal">
+      <h4>四种工作模式 <span class="tag">寄存器 33 · Mode</span></h4>
+      <div class="desc">整条臂主要用「位置伺服」，速度/步进用于需要持续转动或精确步进的场景。</div>
+      <div class="grid2" style="grid-template-columns:repeat(4,1fr)">
+        <div class="tile"><span class="badge">默认</span><div class="mno">MODE 0</div><b>位置伺服</b><p>360° 任意角度，4096 分辨率（0.088°/步），支持加速度启停。</p></div>
+        <div class="tile"><div class="mno">MODE 1</div><b>速度闭环</b><p>按目标速度持续旋转，随负载自动补力矩。</p></div>
+        <div class="tile"><div class="mno">MODE 2</div><b>速度开环 / PWM</b><p>直接给电压/PWM，随负载变速，当电机用。</p></div>
+        <div class="tile"><div class="mno">MODE 3</div><b>步进伺服</b><p>朝目标步进，连续点目标可同向继续步进。</p></div>
+      </div>
+      <div class="foot">另有<b>多圈模式</b>：4096 精度下可做 ±7 圈绝对位置控制（掉电圈数不保存）。</div>
+    </div>
+
+    <div class="card reveal">
+      <h4>TTL 串行总线 </h4>
+      <div class="desc">TTL 电平 + 单总线半双工：一条信号线分时收/发，主机发指令包、舵机回应答包；多舵机共用一条总线，靠唯一 ID 区分。</div>
+      <div class="svgbox"><svg id="ttl-bus" viewBox="0 0 840 250"></svg></div>
+      <div class="grid2" style="margin-top:16px">
+        <div>
+          <div class="desc" style="margin-bottom:8px">指令包结构（WRITE 目标位置）——逐字节解包：</div>
+          <div class="svgbox"><svg id="packet" viewBox="0 0 560 110"></svg></div>
+          <div class="foot" id="packet-note" style="min-height:30px">点击「下一步」开始解包。</div>
+          <button class="btn" id="btn-step-packet" style="margin-top:8px">下一步（解包字节）</button>
+        </div>
+        <div>
+          <h4 style="font-size:12.5px;margin-bottom:8px">关键寄存器（RAM，掉电复位）</h4>
+          <table class="reg">
+            <tr><th>地址</th><th>名称</th><th>R/W</th><th>说明</th></tr>
+            <tr><td class="hl">40</td><td>Torque Enable</td><td>R/W</td><td>1=上力矩，0=松（可手拨）</td></tr>
+            <tr><td class="hl">42</td><td>Goal Position</td><td>R/W</td><td>目标位置 0–4095</td></tr>
+            <tr><td class="hl">46</td><td>Goal Speed</td><td>R/W</td><td>速度上限（0=最快）</td></tr>
+            <tr><td class="hl">56</td><td>Present Position</td><td>R</td><td>当前位置 0–4095</td></tr>
+            <tr><td class="hl">60</td><td>Present Load</td><td>R</td><td>负载（大小+方向）</td></tr>
+            <tr><td class="hl">66</td><td>Moving</td><td>R</td><td>1=运动中</td></tr>
+          </table>
+          <div class="foot">常用指令：WRITE(0x03) / READ(0x02) / SYNC_WRITE(0x83 广播无应答) / PING(0x01)。</div>
+        </div>
+      </div>
+      <div class="refs" style="margin-top:14px">
+        <b>参考</b>
+        <ul>
+          <li><a href="https://www.feetechrc.com/zh/2020-05-13_56655.html" target="_blank">飞特 STS3215 磁编码串口总线舵机评测</a></li>
+          <li><a href="https://raw.githubusercontent.com/commanderfun/STS3215/main/REGISTER_REFERENCE.md" target="_blank">STS3215 寄存器地址参考</a></li>
+          <li><a href="https://files.seeedstudio.com/wiki/robotics/Actuator/feetech/Communication_Protocol_Manual.pdf" target="_blank">飞特串口总线通信协议手册</a></li>
+          <li><a href="https://docs.rs/cu-feetech/latest/cu_feetech/" target="_blank">cu_feetech：Feetech STS/SCS 半双工 UART 桥接</a></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 第二步：通信抽象层 ============ -->
+  <section class="step" id="step-2">
+    <div class="step-head reveal">
+      <div class="big">2</div>
+      <div>
+        <h3>通信抽象层</h3>
+        <p>把「关节名 → 角度」翻译成「舵机 ID → 原始值 → 报文」，并负责串口读写与应答解析。对应 lerobot 的 <span class="mono">FeetechMotorsBus</span>（旧，SDK 实现）与 <span class="mono">SerialMotorsBus</span>（新，rustypot 实现）。</p>
+      </div>
+    </div>
+
+    <div class="card reveal">
+      <h4>FeetechMotorsBus → SerialMotorsBus 的工作流程</h4>
+      <div class="desc">两条反向数据流：写目标（下行）与读状态（上行）。归一化公式来自项目实际约定：<span class="mono">deg = (raw − mid) × 360 / 4095</span>。</div>
+      <div class="svgbox"><svg id="bus-flow" viewBox="0 0 840 540"></svg></div>
+    </div>
+
+    <div class="card reveal">
+      <h4>一个完整实例 </h4>
+      <div class="desc">以 <span class="mono">shoulder_lift.pos = 45.3°</span> 为例，逐步追踪它如何变成总线上的字节，又如何读回来。点击「下一步」走完整个回路。</div>
+      <div class="trace" id="trace">
+        <div class="tcell" data-i="0"><div class="k">① 输入角度</div><div class="v">45.3°</div></div>
+        <div class="tcell" data-i="1"><div class="k">② 归一化 raw</div><div class="v">2048 + 45.3×4095/360</div></div>
+        <div class="tcell" data-i="2"><div class="k">③ 组包 WRITE</div><div class="v">FF FF 01 07 03 …</div></div>
+        <div class="tcell" data-i="3"><div class="k">④ 半双工写</div><div class="v">串口发出字节流</div></div>
+        <div class="tcell" data-i="4"><div class="k">⑤ 读回应答</div><div class="v">FF FF 01 05 00 …</div></div>
+        <div class="tcell" data-i="5"><div class="k">⑥ 解析回角度</div><div class="v">45.27°</div></div>
+      </div>
+      <div class="svgbox"><svg id="trace-detail" viewBox="0 0 840 190"></svg></div>
+      <div style="margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <button class="btn" id="btn-trace-prev">← 上一步</button>
+        <button class="btn primary" id="btn-trace-next">下一步 →</button>
+        <span class="foot" id="trace-note" style="margin:0">点击「下一步」开始追踪。</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 第三步：机器人抽象 ============ -->
+  <section class="step" id="step-3">
+    <div class="step-head reveal">
+      <div class="big">3</div>
+      <div>
+        <div class="en">Robot Abstraction · SO101Follower</div>
+        <h3>机器人抽象</h3>
+        <p>把「这台 6 关节 + 夹爪的机械臂」抽象成 <span class="mono">SO101Follower</span>：连接、读观测、发动作。上层只面对「关节名 → 角度」字典，不关心 ID、寄存器或报文。</p>
+      </div>
+    </div>
+
+    <div class="card reveal">
+      <div class="svgbox"><svg id="robot-map" viewBox="0 0 840 470"></svg></div>
+    </div>
+
+  </section>
+
+  <!-- ============ 第四步：用户接口层 ============ -->
+  <section class="step" id="step-4">
+    <div class="step-head reveal">
+      <div class="big">4</div>
+      <div>
+        <h3>用户接口层</h3>
+        <p><span class="mono">Arm</span>（连接/读状态/限速移动）、<span class="mono">Driver</span>（统一下发出口、钳制限位）、<span class="mono">Atoms</span>（原子动作）。</p>
+      </div>
+    </div>
+
+    <div class="card reveal">
+      <h4>Arm / Driver / Atoms 的工作流程</h4>
+      <div class="desc">所有关节指令都从 <span class="mono">Driver.send()</span> 走：先按 LIMITS 钳制，再交给 <span class="mono">Arm.move_to()</span> 做余弦缓动 + 每步限幅，最后落到 <span class="mono">SO101Follower.send_action()</span>。</div>
+      <div class="svgbox"><svg id="ui-flow" viewBox="0 0 840 540"></svg></div>
+    </div>
+
+    <div class="card reveal">
+      <h4>三个保护手段 · 有 / 没有的对比</h4>
+      <div class="desc">下面三个开关，演示「钳位限制」「多圈回绕」「余弦缓动」各自解决什么问题。</div>
+
+      <div class="grid3">
+        <div class="tile">
+          <b>① 限位钳制 clamp</b>
+          <p>目标超出 LIMITS（如 shoulder_pan ±110°）时，钳回边界，避免撞限位。</p>
+          <div class="ctl" style="margin-top:10px"><label style="color:var(--down)">θ</label><input type="range" id="clamp-in" min="-150" max="150" value="135"><output id="clamp-ov">135</output></div>
+          <label class="toggle"><input type="checkbox" id="clamp-on" checked><span class="tr"></span> 启用钳制</label>
+          <div class="svgbox" style="margin-top:10px"><svg id="clamp-viz" viewBox="0 0 420 90"></svg></div>
+          <div class="foot" id="clamp-note"></div>
+        </div>
+        <div class="tile">
+          <b>② 多圈回绕 wrap</b>
+          <p>舵机会多圈计数溢出（elbow 读到过 +457°），回绕到 (−180,180]，否则运动学会解错姿态。</p>
+          <label class="toggle" style="margin-top:10px"><input type="checkbox" id="wrap-on" checked><span class="tr"></span> 启用回绕</label>
+          <div class="svgbox" style="margin-top:10px"><svg id="wrap-viz" viewBox="0 0 420 150"></svg></div>
+          <div class="foot" id="wrap-note"></div>
+        </div>
+        <div class="tile">
+          <b>③ 余弦缓动 ease</b>
+          <p>s = ½(1−cos πt)：两端速度为 0，起停无冲击；线性插值会在起停瞬间产生速度跳变。</p>
+          <label class="toggle" style="margin-top:10px"><input type="checkbox" id="ease-on" checked><span class="tr"></span> 余弦缓动（关 = 线性）</label>
+          <div class="svgbox" style="margin-top:10px"><svg id="ease-viz" viewBox="0 0 420 190"></svg></div>
+          <div class="foot" id="ease-note"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 第五步：Skills ============ -->
+  <section class="step" id="step-5">
+    <div class="step-head reveal">
+      <div class="big">5</div>
+      <div>
+        <div class="en">Skills · Kinematics</div>
+        <h3>Skills：运动学控制机械臂</h3>
+        <p>把「移动到板坐标」「腕俯仰」「夹爪旋转/开合」「归位」这类意图，通过正逆解 + 余弦插值逐点解算，喂给下面的用户接口层。</p>
+      </div>
+    </div>
+
+    <div class="card reveal">
+      <h4>机械臂演示台 <span class="tag">左边侧视 · 右边夹爪俯视</span></h4>
+      <div class="desc">点击按钮观察原子动作。侧视图显示 R-Z 平面（L1=115.0 · L2=161.6 mm，标定值）；右下夹爪视图显示绕工具轴旋转与开合，读「压紧量」判定是否夹到块。</div>
+      <div class="grid2" style="grid-template-columns: 1.25fr 1fr">
+        <div class="svgbox"><svg id="arm-scene" viewBox="0 0 640 440"></svg></div>
+        <div>
+          <div class="svgbox"><svg id="gripper-view" viewBox="0 0 340 220"></svg></div>
+          <label class="toggle" style="margin-top:10px"><input type="checkbox" id="has-block" checked><span class="tr"></span> 夹爪里有块（演示「夹到/没夹到」）</label>
+        </div>
+      </div>
+      <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap" id="arm-btns">
+        <button class="btn" data-act="move-a">move_xyz → A</button>
+        <button class="btn" data-act="move-b">move_xyz → B（抓取）</button>
+        <button class="btn" data-act="wrist">wrist 腕俯仰</button>
+        <button class="btn" data-act="roll">roll 夹爪旋转</button>
+        <button class="btn" data-act="grip-close">gripper 合爪</button>
+        <button class="btn" data-act="grip-open">gripper 开爪</button>
+        <button class="btn" data-act="home">home 归位</button>
+        <button class="btn primary" data-act="demo">▶ 完整抓取演示</button>
+      </div>
+      <div class="readout" id="arm-readout"></div>
+      <div class="foot">动画为教学示意：关节角是可视化模型的取值（真实标定的符号/偏移见 kinematics.py 与 base_transform.json）。工具轴 θ 以竖直向下为 180°。</div>
+    </div>
+
+    <div class="card reveal">
+      <h4>五个原子动作 <span class="tag">atoms.py</span></h4>
+      <div class="grid3">
+        <div class="tile"><b>move_xyz(x,y,z)</b><p>板坐标直线移动，每步反解，工具轴保持竖直向下。</p></div>
+        <div class="tile"><b>wrist(flex)</b><p>腕俯仰，只动 wrist_flex，改变工具轴朝向。</p></div>
+        <div class="tile"><b>roll(yaw)</b><p>夹爪绕工具轴旋转，取最近等价角并夹限位。</p></div>
+        <div class="tile"><b>gripper(open)</b><p>开/合夹爪，读压紧量（target−actual）判夹没夹到。</p></div>
+        <div class="tile"><b>home()</b><p>归位：收腕 → 伸直 → 折臂，分段走避免穿身。</p></div>
+      </div>
+      <div class="desc" style="margin-top:12px">任务编排（agent_loop）：<span class="mono">look（VLM 找块 + CV 算角）→ grasp（接近→转腕→让开→下降→合爪→抬起）→ place（送到目标→转腕→下降→张开→后退）→ check（VLM+CV 判定）</span>。</div>
+    </div>
+  </section>
+
+  <div class="foot" style="margin-top:34px;text-align:center">SO-101 数据流全链路 · 内容基于 so101-arm/ 实际代码与飞特 / LeRobot 公开资料</div>
+</main>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4a5160"/>
+    </marker>
+  </defs>
+</svg>
+
+<script>
+"use strict";
+const NS="http://www.w3.org/2000/svg";
+const $=(s,el=document)=>el.querySelector(s);
+const $$=(s,el=document)=>Array.from(el.querySelectorAll(s));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const ease=t=>0.5-0.5*Math.cos(Math.PI*t);
+
+function el(n,a,p){const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e;}
+function txt(s,x,y,o={},p){const t=el("text",{x,y,...o},p);t.textContent=s;return t;}
+function rect(x,y,w,h,r,fill,stroke,p,ex={}){return el("rect",{x,y,width:w,height:h,rx:r||8,fill:fill||"#16181d",stroke:stroke||"#1f232b",...ex},p);}
+function line(x1,y1,x2,y2,s,w,d,p,ex={}){return el("line",{x1,y1,x2,y2,stroke:s||"#2a2f3a",strokeWidth:w||1.3,...(d?{"stroke-dasharray":d}:{}),...ex},p);}
+function al(x1,y1,x2,y2,s,w,p){return line(x1,y1,x2,y2,s,w,"",p,{"marker-end":"url(#arr)"});}
+function chip(x,y,w,h,title,sub,color,p){const g=el("g",{},p);rect(x,y,w,h,8,"#16181d",color+"66",g);txt(title,x+11,y+21,{fill:"#eceef2","font-size":12,"font-weight":650},g);if(sub)txt(sub,x+11,y+39,{fill:"#8a919d","font-size":10},g);return g;}
+
+/* ================= 粒子 ================= */
+const packets=[];
+function spawn(svg,pts,color,dur,onDone){
+  if(!pts||pts.length<2){if(onDone)onDone();return;}
+  const c=el("circle",{r:4,fill:color,opacity:.9},svg);
+  const t0=performance.now();
+  (function f(n){const t=Math.max(0,Math.min(1,(n-t0)/dur));const seg=t*(pts.length-1);const i=Math.min(pts.length-2,Math.floor(seg));const fr=seg-i;
+    c.setAttribute("cx",pts[i].x+(pts[i+1].x-pts[i].x)*fr);c.setAttribute("cy",pts[i].y+(pts[i+1].y-pts[i].y)*fr);
+    if(t<1)requestAnimationFrame(f);else{c.remove();if(onDone)onDone();}})(t0);
+  packets.push(c);
+}
+function clearP(){packets.forEach(c=>c.remove());packets.length=0;}
+
+/* ================= 总览 ================= */
+const LAYERS=[
+ {no:"5",n:"Skills · 运动学",s:"板坐标 → 关节角",inT:"move_xyz(60,80,90) mm",outT:"6 关节角",tag:"step-5"},
+ {no:"4",n:"用户接口层",s:"Arm / Driver / Atoms",inT:"关节角",outT:"钳制 + 插值",tag:"step-4"},
+ {no:"3",n:"机器人抽象",s:"SO101Follower",inT:"action {joint.pos}",outT:"归一化目标",tag:"step-3"},
+ {no:"2",n:"通信抽象层",s:"FeetechMotorsBus / SerialMotorsBus",inT:"角度 deg",outT:"raw 0–4095 + 报文",tag:"step-2"},
+ {no:"1",n:"电机 SDK",s:"飞特 STS3215 · PID + TTL",inT:"目标位置 0–4095",outT:"PWM / 力矩",tag:"step-1"},
+];
+function buildOverview(){
+  const box=$("#overview-box");box.innerHTML="";
+  const svg=el("svg",{viewBox:"0 0 840 620",width:"100%",height:"100%"},box);
+  const X=330,W=470,H=88,GAP=14,Y0=30,lx=200;
+  line(lx,Y0-4,lx,Y0+LAYERS.length*(H+GAP)-GAP+4,"#262a33",2,"",svg);
+  line(lx+44,Y0-4,lx+44,Y0+LAYERS.length*(H+GAP)-GAP+4,"#1f232b",2,"",svg);
+  line(lx,Y0-4,lx,Y0+LAYERS.length*(H+GAP)-GAP+4,"#f59e0b",1.4,"3 7",svg,{class:"flow-line",opacity:.45});
+  line(lx+44,Y0-4,lx+44,Y0+LAYERS.length*(H+GAP)-GAP+4,"#22d3ee",1.4,"3 7",svg,{class:"flow-line",opacity:.45});
+  txt("下行指令 ↓",lx-8,Y0-14,{fill:"#8a919d","font-size":11,"text-anchor":"end"},svg);
+  txt("上行反馈 ↑",lx+52,Y0-14,{fill:"#8a919d","font-size":11},svg);
+  LAYERS.forEach((L,i)=>{
+    const y=Y0+i*(H+GAP);const g=el("g",{cursor:"pointer"},svg);
+    rect(X,y,W,H,10,"#121418","#262a33",g);
+    el("circle",{cx:X+38,cy:y+H/2,r:18,fill:"#1c1f26",stroke:"#2a2f3a","stroke-width":1.3},g);
+    txt(L.no,X+38,y+H/2+5,{fill:"#6366f1","font-size":15,"font-weight":700,"text-anchor":"middle"},g);
+    txt(L.n,X+70,y+31,{fill:"#eceef2","font-size":13.5,"font-weight":650},g);
+    txt(L.s,X+70,y+49,{fill:"#8a919d","font-size":10.5},g);
+    txt("入 "+L.inT,X+70,y+70,{fill:"#f59e0b","font-size":10},g);
+    txt("出 "+L.outT,X+70,y+85,{fill:"#8a919d","font-size":10},g);
+    line(lx,y+H/2,X,y+H/2,"#2a2f3a",1.2,"4 4",g);
+    line(X+W,y+H/2,lx+44,y+H/2,"#2a2f3a",1.2,"4 4",g);
+    g.addEventListener("click",()=>{const s=$("#"+L.tag);if(s)s.scrollIntoView({behavior:"smooth"});});
+  });
+  const morphs=["6×deg","action.pos","raw 0–4095","FF FF…"];
+  morphs.forEach((m,i)=>{const y=Y0+(i+1)*(H+GAP)-GAP/2;const t=txt(m,118,y,{fill:"#5b6270","font-size":10,"text-anchor":"middle"},svg);const b=rect(78,y-10,80,15,7,"#0b0c0f","#1f232b",svg);svg.insertBefore(b,t);svg.insertBefore(t,b.nextSibling);});
+  window.oSvg=svg;window.oGeom={lx,Y0,H,GAP,n:LAYERS.length};
+}
+function runOverview(){
+  const G=window.oGeom;if(!G)return;clearP();
+  const yEnd=G.Y0+G.n*(G.H+G.GAP)-G.GAP;
+  const dn=[];for(let i=0;i<G.n;i++)dn.push({x:G.lx,y:G.Y0+i*(G.H+G.GAP)+G.H/2});
+  const up=dn.map((p,i)=>({x:G.lx+44,y:p.y})).reverse();
+  let d=0;(function sd(){if(d>=G.n){let u=0;(function su(){if(u>=G.n)return;spawn(window.oSvg,[up[u-1]||{x:G.lx+44,y:yEnd+4},up[u]],"#22d3ee",320,su);u++;})();return;}spawn(window.oSvg,[dn[d-1]||{x:G.lx,y:G.Y0-4},dn[d]],"#f59e0b",360,sd);d++;})();
+}
+
+/* ================= PID ================= */
+function buildPidLoop(){
+  const s=$("#pid-loop");s.innerHTML="";
+  rect(30,150,100,56,9,"#16181d","#f87171",s);txt("目标位置",40,172,{fill:"#eceef2","font-size":12,"font-weight":650},s);txt("Goal 0–4095",40,190,{fill:"#8a919d","font-size":10},s);
+  el("circle",{cx:190,cy:178,r:19,fill:"#16181d",stroke:"#f59e0b"},s);txt("Σ",184,183,{fill:"#f59e0b","font-size":15,"font-weight":700,"text-anchor":"middle"},s);
+  rect(252,150,96,58,9,"#16181d","#6366f1",s);txt("PID",272,174,{fill:"#6366f1","font-size":15,"font-weight":700,"text-anchor":"middle"},s);txt("P·e+D·v+I·∫e",300,196,{fill:"#8a919d","font-size":9,"text-anchor":"middle"},s);
+  rect(396,150,100,58,9,"#16181d","#34d399",s);txt("电机 + 减速",406,172,{fill:"#34d399","font-size":12,"font-weight":650},s);txt("PWM / 力矩",446,196,{fill:"#8a919d","font-size":10,"text-anchor":"middle"},s);
+  txt("机械臂关节",446,244,{fill:"#eceef2","font-size":12,"font-weight":650,"text-anchor":"middle"},s);
+  rect(252,258,140,44,9,"#16181d","#a78bfa",s);txt("磁编码器",322,280,{fill:"#a78bfa","font-size":12,"font-weight":650,"text-anchor":"middle"},s);txt("当前位置 0–4095",322,295,{fill:"#8a919d","font-size":9.5,"text-anchor":"middle"},s);
+  al(130,178,171,178,"#f87171",2,s);al(209,178,252,178,"#f59e0b",2,s);al(348,178,396,178,"#6366f1",2,s);
+  line(446,208,446,244,"#34d399",2,"3 4",s);al(446,244,392,258,"#eceef2",2,s);
+  line(252,280,209,280,"#a78bfa",2,"",s);al(209,280,190,197,"#a78bfa",2,s);txt("反馈 −",202,292,{fill:"#a78bfa","font-size":10},s);
+}
+function buildPidPlot(){const s=$("#pid-plot");s.innerHTML="";line(30,18,30,150,"#262a33",1,"",s);line(30,150,545,150,"#262a33",1,"",s);line(30,40,545,40,"#f87171",1.2,"3 4",s);txt("目标",520,34,{fill:"#f87171","font-size":9},s);window.pp=s;}
+function simStep(P,D,I,steps=160){const J=6,FR=1.6,dt=.08,TM=6,G=100;let p=0,v=0,it=0;const o=[];for(let i=0;i<steps;i++){const e=G-p;it+=e*dt;it=clamp(it,-4000,4000);let tq=P*e-D*v+I*it;tq=clamp(tq,-TM*P,TM*P);v+=(tq-FR*v)/J*dt;p+=v*dt;o.push(p);}return o;}
+function drawPid(){const s=window.pp;if(!s)return;$$(".cv",s).forEach(e=>e.remove());const P=+$("#pid-p").value,D=+$("#pid-d").value,I=+$("#pid-i").value;const d=simStep(P,D,I);const x0=30,y0=150,x1=545,y1=40,mx=Math.max(110,...d);let p="";d.forEach((v,i)=>{p+=(i?" L":"M")+(x0+(x1-x0)*i/(d.length-1)).toFixed(1)+" "+(y1+(y0-y1)*clamp(v/mx,0,1)).toFixed(1);});el("path",{d:p,fill:"none",stroke:"#6366f1","stroke-width":2.2,class:"cv"},s);txt("超调 "+(Math.max(0,Math.max(...d)-100)).toFixed(0),70,64,{fill:"#6366f1","font-size":10,class:"cv"},s);}
+function bindPid(){["p","d","i"].forEach(k=>{const i=$("#pid-"+k),o=$("#pid-"+k+"v");const u=()=>{o.textContent=i.value;drawPid();};i.addEventListener("input",u);u();});}
+
+/* ================= TTL ================= */
+function buildTtl(){
+  const s=$("#ttl-bus");s.innerHTML="";
+  rect(30,90,130,62,9,"#16181d","#f59e0b",s);txt("主机 MCU",60,114,{fill:"#f59e0b","font-size":13,"font-weight":700},s);txt("URT-1 调试板",60,134,{fill:"#8a919d","font-size":10.5},s);
+  line(160,120,810,120,"#22d3ee",2.4,"",s);txt("单总线 · 半双工 TTL（一条信号线分时收发）",485,106,{fill:"#22d3ee","font-size":11,"text-anchor":"middle"},s);txt("异步串行 · 问答式 · 一主多从",485,142,{fill:"#5b6270","font-size":10.5,"text-anchor":"middle"},s);
+  const ids=["1","2","3","4","5","6"];ids.forEach((id,i)=>{const x=205+i*102;rect(x,172,82,60,9,"#16181d","#262a33",s);txt("STS3215",x+41,192,{fill:"#eceef2","font-size":11,"font-weight":650,"text-anchor":"middle"},s);txt("ID "+id,x+41,212,{fill:"#22d3ee","font-size":11,"text-anchor":"middle"},s);txt("0–4095",x+41,227,{fill:"#5b6270","font-size":9.5,"text-anchor":"middle"},s);line(x+41,172,x+41,120,"#262a33",1.2,"3 3",s);});
+  txt("广播 SYNC_WRITE：主机一次把 6 个目标位置发到总线上，各舵机按 ID 顺序取自己的那段数据（无应答）",180,246,{fill:"#8a919d","font-size":10.5},s);
+}
+function buildPacket(){
+  const s=$("#packet");s.innerHTML="";
+  window.pk=[{b:"FF",n:"帧头 1",c:"#5b6270"},{b:"FF",n:"帧头 2",c:"#5b6270"},{b:"01",n:"ID = 1 号舵机",c:"#22d3ee"},{b:"07",n:"LEN = 3 + 4 参数",c:"#a78bfa"},{b:"03",n:"WRITE(0x03)",c:"#f59e0b"},{b:"2A",n:"起始地址低字节 (0x2A=42)",c:"#34d399"},{b:"00",n:"起始地址高字节",c:"#34d399"},{b:"00",n:"目标位置低字节",c:"#f87171"},{b:"04",n:"目标位置高字节 → 1024",c:"#f87171"},{b:"C6",n:"校验和 ~(ID+LEN+INSTR+PARAM)",c:"#fb7185"}];
+  const w=53,gap=2,x0=8,y=16,h=40;window.pk.forEach((pb,i)=>{const x=x0+i*(w+gap);rect(x,y,w,h,7,"#16181d","#262a33",s);txt(pb.b,x+w/2,y+23,{fill:pb.c,"font-size":14,"font-weight":700,"text-anchor":"middle"},s);txt(i,x+w/2,y+34,{fill:"#5b6270","font-size":8.5,"text-anchor":"middle"},s);});
+  window.pkIdx=-1;
+}
+function stepPacket(){const i=++window.pkIdx,pb=window.pk[i];if(!pb){$("#packet-note").textContent="解包完成：目标位置 1024 × 0.088° ≈ 90°。再点「下一步」重新演示。";window.pkIdx=-1;return;}$$("#packet rect").forEach((r,j)=>{r.setAttribute("fill",j===i?pb.c+"26":"#16181d");r.setAttribute("stroke",j===i?pb.c:"#262a33");});$("#packet-note").innerHTML='<b style="color:'+pb.c+'">字节 '+(i+1)+' / '+pb.b+'</b> — '+pb.n;}
+
+/* ================= 通信抽象层 ================= */
+function buildBusFlow(){
+  const s=$("#bus-flow");s.innerHTML="";
+  chip(20,30,240,52,"send_action({","shoulder_lift.pos: 45.3 })","#f59e0b",s);
+  rect(310,26,200,62,9,"#16181d","#6366f1",s);txt("归一化 · 度→原始值",322,48,{fill:"#6366f1","font-size":12,"font-weight":650},s);txt("raw = deg/360·4095 + mid",322,70,{fill:"#8a919d","font-size":10},s);
+  rect(560,26,230,62,9,"#16181d","#a78bfa",s);txt("rustypot 控制表",572,48,{fill:"#a78bfa","font-size":12,"font-weight":650},s);txt("STS3215 · 4096 · 寄存器 42",572,70,{fill:"#8a919d","font-size":10},s);
+  rect(310,140,200,58,9,"#16181d","#f59e0b",s);txt("组包 SYNC_WRITE",322,162,{fill:"#f59e0b","font-size":12,"font-weight":650},s);txt("FF FF FE LEN 83 …",322,182,{fill:"#8a919d","font-size":10.5},s);
+  rect(560,140,230,58,9,"#16181d","#22d3ee",s);txt("串口（半双工）",572,162,{fill:"#22d3ee","font-size":12,"font-weight":650},s);txt("COM24 · 写字节流",572,182,{fill:"#8a919d","font-size":10.5},s);
+  al(260,56,310,56,"#f59e0b",2,s);al(510,56,560,56,"#6366f1",2,s);al(410,88,410,140,"#f59e0b",2,s);al(510,168,560,168,"#f59e0b",2,s);
+  line(20,224,820,224,"#262a33",1.2,"6 6",s);txt("读回（上行）",20,248,{fill:"#22d3ee","font-size":11.5,"font-weight":650},s);
+  rect(560,280,230,58,9,"#16181d","#22d3ee",s);txt("串口读 · 应答包",572,302,{fill:"#22d3ee","font-size":12,"font-weight":650},s);txt("FF FF 01 LEN 00 56 …",572,322,{fill:"#8a919d","font-size":10.5},s);
+  rect(310,280,200,58,9,"#16181d","#f59e0b",s);txt("解析状态包",322,302,{fill:"#f59e0b","font-size":12,"font-weight":650},s);txt("读 Present Position(56)",322,322,{fill:"#8a919d","font-size":10.5},s);
+  rect(56,280,200,58,9,"#16181d","#6366f1",s);txt("归一化 · raw→度",68,302,{fill:"#6366f1","font-size":12,"font-weight":650},s);txt("deg=(raw−mid)·360/4095",68,322,{fill:"#8a919d","font-size":10.5},s);
+  chip(20,376,250,52,"get_observation() → {","shoulder_lift.pos: 45.4 }","#22d3ee",s);
+  al(560,308,512,308,"#22d3ee",2,s);al(310,308,258,308,"#22d3ee",2,s);al(156,338,156,376,"#22d3ee",2,s);
+  txt("deg→raw",290,120,{fill:"#5b6270","font-size":10},s);txt("raw→报文",450,210,{fill:"#5b6270","font-size":10},s);txt("报文→raw",440,262,{fill:"#5b6270","font-size":10},s);txt("raw→deg",290,368,{fill:"#5b6270","font-size":10},s);
+  const dn=[{x:260,y:56},{x:310,y:56},{x:410,y:56},{x:410,y:140},{x:510,y:168},{x:560,y:168},{x:790,y:168}];
+  const up=[{x:790,y:308},{x:560,y:308},{x:310,y:308},{x:156,y:308},{x:156,y:376}];
+  let ph=0;setInterval(()=>{spawn(s,ph%2?up:dn,ph%2?"#22d3ee":"#f59e0b",1300);ph++;},1500);
+}
+
+/* ================= 通信抽象层 · 实例追踪 ================= */
+const TRACE=[
+ {title:"输入角度", val:"45.3°", math:"用户调用 send_action({ shoulder_lift.pos: 45.3 })", d:"板坐标解算出的关节角，单位是度。"},
+ {title:"归一化 raw", val:"2563", math:"2048 + 45.3 × 4095/360 = 2563", d:"mid=2048 是 0°，每步 0.088°。2563 = 0x0A03（低字节在前）。"},
+ {title:"组包 WRITE", val:"FF FF 01 07 03 2A 00 03 0A BD", math:"帧头 FF FF · ID 01 · LEN 07 · WRITE 03 · 参数(2A 00 03 0A) · 校验 BD", d:"写 Goal Position(0x2A=42)，数据 2563=0x0A03。"},
+ {title:"半双工写", val:"字节流 → 串口", math:"主机发送指令包，舵机返回应答包（一问一答）", d:"一条信号线分时收/发；也可用 SYNC_WRITE 广播（无应答）。"},
+ {title:"读回应答", val:"FF FF 01 05 00 38 03 0A ??", math:"读 Present Position(0x38=56)，数据 0x0A03", d:"舵机把当前位置原样返回。"},
+ {title:"解析回角度", val:"45.27°", math:"(2563 − 2048) × 360/4095 = 45.27°", d:"约等于输入，闭环确认到位。"},
+];
+function buildTraceDetail(){
+  const s=$("#trace-detail");window.td=s;window.ti=-1;
+}
+function renderTrace(i){
+  const s=window.td;if(!s)return;s.innerHTML="";
+  $$("#trace .tcell").forEach(c=>c.classList.toggle("on",+c.dataset.i===i));
+  const t=TRACE[i];
+  rect(20,20,800,150,10,"#121418","#262a33",s);
+  txt(t.title,40,54,{fill:"#8a919d","font-size":11},s);
+  txt(t.val,40,88,{fill:"#6366f1","font-size":19,"font-weight":700},s);
+  txt(t.math,40,122,{fill:"#eceef2","font-size":12},s);
+  txt(t.d,40,148,{fill:"#8a919d","font-size":11.5},s);
+  $("#trace-note").textContent="第 "+(i+1)+" / "+TRACE.length+" 步："+t.title;
+}
+function bindTrace(){let i=-1;
+  const go=n=>{i=clamp(n,0,TRACE.length-1);renderTrace(i);$("#btn-trace-prev").disabled=i===0;};
+  $("#btn-trace-next").addEventListener("click",()=>go(i+1));
+  $("#btn-trace-prev").addEventListener("click",()=>go(i-1));
+  $("#btn-trace-prev").disabled=true;
+  $$("#trace .tcell").forEach((c,j)=>c.addEventListener("click",()=>go(j)));
+}
+
+/* ================= 机器人抽象 ================= */
+function buildRobotMap(){
+  const s=$("#robot-map");s.innerHTML="";
+  // 上：你的代码
+  txt("你的上层代码",20,34,{fill:"#5b6270","font-size":10.5},s);
+  chip(20,44,220,52,"Skills / Atoms","move_xyz · roll · gripper","#34d399",s);
+  chip(20,106,220,52,"hardware Arm / Driver","钳制 · 缓动 · 限幅","#f59e0b",s);
+  // 中：本层（高亮）
+  const g=el("g",{},s);rect(280,44,270,114,12,"#16181d","#6366f1",g,{"stroke-width":1.6});txt("SO101Follower",292,72,{fill:"#6366f1","font-size":15,"font-weight":750},s);txt("本层 · lerobot 兼容驱动",292,92,{fill:"#8a919d","font-size":10.5},s);txt("connect / get_observation",292,112,{fill:"#eceef2","font-size":11.5},s);txt("send_action / disconnect",292,130,{fill:"#eceef2","font-size":11.5},s);txt("归一化 + 标定 + 限位",292,146,{fill:"#8a919d","font-size":10.5},s);
+  // 下：总线
+  chip(580,44,230,52,"MotorsBus","Feetech / SerialMotorsBus","#a78bfa",s);
+  chip(580,106,230,52,"STS3215 × 6","PID + TTL 总线","#22d3ee",s);
+  al(240,70,280,70,"#f59e0b",2,s);al(550,70,580,70,"#6366f1",2,s);al(550,132,580,132,"#6366f1",2,s);
+  // 分隔
+  line(20,180,820,180,"#262a33",1.2,"6 6",s);
+  // 侧：lerobot 管线
+  txt("接入 lerobot 数据管线（侧向）",20,206,{fill:"#5b6270","font-size":10.5},s);
+  const pipe=[["lerobot-record","采集示范数据集"],["lerobot-eval","评估训练好的策略"],["lerobot-train","ACT 微调"]];
+  pipe.forEach((p,i)=>{const x=20+i*270;chip(x,216,250,54,p[0],p[1],"#22d3ee",s);if(i<2)al(270+i*270,243,290+i*270,243,"#22d3ee",1.6,s);});
+  al(400,158,150,216,"#6366f1",1.6,s);
+  txt("--robot.type=so101_follower --robot.port=COM24 --robot.id=…",150,290,{fill:"#8a919d","font-size":10.5},s);
+  // 观测/动作 schema
+  txt("它暴露的数据接口",20,326,{fill:"#5b6270","font-size":10.5},s);
+  chip(20,336,380,56,"observation", "{shoulder_lift.pos: 45.4, …}","#34d399",s);
+  chip(420,336,380,56,"action", "{shoulder_lift.pos: 45.3, …}","#f59e0b",s);
+  txt("→ LeRobotDataset（模仿学习用）",420,410,{fill:"#8a919d","font-size":10.5},s);
+}
+function buildRobotFlow(){
+  const s=$("#robot-flow");s.innerHTML="";
+  chip(20,30,250,56,"SO101FollowerConfig","port=COM24 · id=arm","#f59e0b",s);
+  rect(310,24,220,70,9,"#16181d","#6366f1",s);txt("connect()",322,46,{fill:"#6366f1","font-size":13,"font-weight":650},s);txt("读标定 → 建 motors 字典",322,66,{fill:"#8a919d","font-size":10.5},s);txt("→ bus.connect()",322,84,{fill:"#8a919d","font-size":10.5},s);
+  al(270,58,310,58,"#f59e0b",2,s);
+  const jt=["shoulder_pan","shoulder_lift","elbow_flex","wrist_flex","wrist_roll","gripper"];
+  jt.forEach((j,i)=>{const x=66+i*120,y=128;rect(x,y,112,50,9,"#16181d","#262a33",s);txt(j,x+56,y+26,{fill:"#eceef2","font-size":10.5,"font-weight":650,"text-anchor":"middle"},s);txt("STS3215",x+56,y+42,{fill:"#6366f1","font-size":9.5,"text-anchor":"middle"},s);line(x+56,y+50,x+56,y+196,"#262a33",1.2,"3 3",s);});
+  line(60,196,790,196,"#262a33",1.2,"",s);
+  rect(66,236,300,62,9,"#16181d","#f59e0b",s);txt("send_action(action)",78,258,{fill:"#f59e0b","font-size":12,"font-weight":650},s);txt("钳制 + 归一化 → bus.write",78,278,{fill:"#8a919d","font-size":10.5},s);
+  rect(480,236,300,62,9,"#16181d","#34d399",s);txt("get_observation()",492,258,{fill:"#34d399","font-size":12,"font-weight":650},s);txt("bus.read → {joint.pos}",492,278,{fill:"#8a919d","font-size":10.5},s);
+  al(250,196,250,236,"#f59e0b",2,s);al(660,196,660,236,"#34d399",2,s);
+  txt("下行：6 关节目标",120,220,{fill:"#f59e0b","font-size":10},s);txt("上行：6 关节位置",520,220,{fill:"#34d399","font-size":10},s);
+  const dn=[{x:270,y:58},{x:310,y:58},{x:420,y:58},{x:420,y:128},{x:122,y:128},{x:122,y:236},{x:216,y:266}];
+  const up=[{x:630,y:266},{x:630,y:196},{x:630,y:128},{x:720,y:128},{x:720,y:58},{x:530,y:58}];
+  let ph=0;setInterval(()=>{spawn(s,ph%2?up:dn,ph%2?"#34d399":"#f59e0b",1300);ph++;},1500);
+}
+
+/* ================= 用户接口层 ================= */
+function buildUiFlow(){
+  const s=$("#ui-flow");s.innerHTML="";
+  chip(20,30,230,54,"用户意图（Skill）","move_xyz(60, 80, 90)","#f59e0b",s);
+  rect(300,24,220,66,9,"#16181d","#f59e0b",s);txt("Driver.send()",312,46,{fill:"#f59e0b","font-size":12,"font-weight":650},s);txt("_clamp() 限位钳制",312,66,{fill:"#8a919d","font-size":10.5},s);txt("唯一的下发出口",312,84,{fill:"#8a919d","font-size":10.5},s);
+  rect(560,24,230,66,9,"#16181d","#a78bfa",s);txt("Arm.move_to()",572,46,{fill:"#a78bfa","font-size":12,"font-weight":650},s);txt("余弦缓动 + 每步限幅",572,66,{fill:"#8a919d","font-size":10.5},s);txt("max_step_deg = 2.5°",572,84,{fill:"#8a919d","font-size":10.5},s);
+  al(250,57,300,57,"#f59e0b",2,s);al(520,57,560,57,"#f59e0b",2,s);
+  rect(300,140,220,58,9,"#16181d","#34d399",s);txt("Arm.state()",312,162,{fill:"#34d399","font-size":12,"font-weight":650},s);txt("读 6 角度 · 多圈回绕",312,182,{fill:"#8a919d","font-size":10.5},s);
+  al(410,90,410,140,"#34d399",2,s);
+  chip(350,258,290,54,"SO101Follower.send_action()","{joint.pos: 目标角度}","#6366f1",s);
+  al(410,198,490,258,"#f59e0b",2,s);
+  txt("① 钳制到 LIMITS",280,122,{fill:"#f59e0b","font-size":10},s);txt("② 缓动 / 限幅",580,122,{fill:"#a78bfa","font-size":10},s);
+  const dn=[{x:250,y:57},{x:300,y:57},{x:410,y:57},{x:410,y:90},{x:410,y:140},{x:490,y:140},{x:490,y:258},{x:490,y:285}];
+  const up=[{x:410,y:169},{x:410,y:90},{x:300,y:90},{x:300,y:140},{x:300,y:57},{x:270,y:57}];
+  let ph=0;setInterval(()=>{spawn(s,ph%2?up:dn,ph%2?"#34d399":"#f59e0b",1300);ph++;},1500);
+}
+
+/* --- 对比① 限位钳制 --- */
+function clampViz(){const s=$("#clamp-viz");if(!s)return;$$(".dyn",s).forEach(e=>e.remove());const g=el("g",{class:"dyn"},s);
+  const cx=210,sc=1.33;const target=+$("#clamp-in").value;const on=$("#clamp-on").checked;const clamped=on?clamp(target,-110,110):target;
+  const x0=110,x1=310;line(x0,45,x1,45,"#2a2f3a",3,"",g);
+  const bx=cx-110*sc,bw=220*sc;rect(bx,38,bw,14,3,"#16181d","#262a33",g);
+  el("circle",{cx:cx+target*sc,cy:45,r:6,fill:on&&Math.abs(target)>110?"#f87171":"#f59e0b"},g);
+  el("circle",{cx:cx+clamped*sc,cy:45,r:5,fill:"#6366f1",opacity:on?1:.4},g);
+  txt("−150",x0,72,{fill:"#5b6270","font-size":9,"text-anchor":"middle"},g);txt("−110",bx,72,{fill:"#8a919d","font-size":9,"text-anchor":"middle"},g);txt("+110",bx+bw,72,{fill:"#8a919d","font-size":9,"text-anchor":"middle"},g);txt("+150",x1,72,{fill:"#5b6270","font-size":9,"text-anchor":"middle"},g);
+  const n=$("#clamp-note");
+  if(on&&Math.abs(target)>110)n.innerHTML='目标 <b>'+target+'°</b> 超出 LIMITS ±110°，钳制为 <b style="color:#6366f1">'+clamped+'°</b>（超出 '+(target-clamped)+'°）。';
+  else if(on)n.innerHTML='目标 '+target+'° 在限位内，无需钳制。';
+  else n.innerHTML='<b style="color:#f87171">未钳制</b>：目标 '+target+'° 直接下发，超出 ±110° 会撞限位。';
+}
+function bindClamp(){const i=$("#clamp-in"),o=$("#clamp-ov"),c=$("#clamp-on");const u=()=>{o.textContent=i.value;clampViz();};i.addEventListener("input",u);c.addEventListener("change",u);u();}
+
+/* --- 对比② 多圈回绕 --- */
+function wrapViz(){const s=$("#wrap-viz");if(!s)return;$$(".dyn",s).forEach(e=>e.remove());const g=el("g",{class:"dyn"},s);
+  const raw=457,wrapped=((raw+180)%360)-180,on=$("#wrap-on").checked;
+  const cx=210,cy=78,r=56;el("circle",{cx,cy,r,fill:"none",stroke:"#262a33","stroke-width":2},g);
+  const a=(on?wrapped:raw%360)*Math.PI/180;
+  const hx=cx+r*Math.sin(a),hy=cy-r*Math.cos(a);
+  line(cx,cy,hx,hy,on?"#22d3ee":"#f87171",2.4,"",g);
+  el("circle",{cx,cy,r:4,fill:"#8a919d"},g);
+  txt("0°",cx+r+8,cy+4,{fill:"#5b6270","font-size":9},g);
+  const n=$("#wrap-note");
+  if(on)n.innerHTML='读数 <b>+457°</b> → 回绕为 <b style="color:#22d3ee">+97°</b>（(−180,180]），喂给运动学得到正确姿态。';
+  else n.innerHTML='<b style="color:#f87171">未回绕</b>：+457° 直接使用，运动学会解出完全错误的姿态，机械臂猛地甩向限位。';
+}
+function bindWrap(){const c=$("#wrap-on");c.addEventListener("change",wrapViz);wrapViz();}
+
+/* --- 对比③ 余弦缓动 --- */
+function easeViz(){const s=$("#ease-viz");if(!s)return;$$(".dyn",s).forEach(e=>e.remove());const g=el("g",{class:"dyn"},s);const on=$("#ease-on").checked;
+  // 位置
+  line(30,30,30,150,"#262a33",1,"",g);line(30,150,400,150,"#262a33",1,"",g);txt("位置",6,34,{fill:"#5b6270","font-size":9},g);txt("t",394,164,{fill:"#5b6270","font-size":9},g);
+  line(30,150,400,30,"#3a3f4a",1.4,"4 4",g);txt("线性",320,110,{fill:"#5b6270","font-size":9.5},g);
+  let p="M30 150";for(let i=0;i<=40;i++){const t=i/40,e=0.5-0.5*Math.cos(Math.PI*t);p+=" L"+(30+370*t).toFixed(1)+" "+(150-120*e).toFixed(1);}
+  el("path",{d:p,fill:"none",stroke:on?"#6366f1":"#3a3f4a","stroke-width":2.2},g);
+  const n=$("#ease-note");
+  if(on)n.innerHTML='<b style="color:#6366f1">余弦缓动</b>：两端速度趋近 0，起停无冲击（无重力补偿时也能减少摇晃）。';
+  else n.innerHTML='<b style="color:#f87171">线性插值</b>：起停瞬间速度跳变，产生冲击。';
+}
+function bindEase(){const c=$("#ease-on");c.addEventListener("change",easeViz);easeViz();}
+
+/* ================= Skills 机械臂演示台 ================= */
+const A={L1:115,L2:161.6,Lt:133,sc:1.2,ox:120,oy:360};
+const S={th1:-7,th2:64,th3:123,roll:0,grip:34}; // grip=夹爪开度 px
+const BLOCK=30; // 方块边长 px
+function ikRZ(R,Z){const d=Math.hypot(R,Z);const c2=clamp((d*d-A.L1*A.L1-A.L2*A.L2)/(2*A.L1*A.L2),-1,1);const th2=Math.acos(c2);const th1=Math.atan2(R,Z)-Math.atan2(A.L2*Math.sin(th2),A.L1+A.L2*Math.cos(th2));return{th1:th1*180/Math.PI,th2:th2*180/Math.PI};}
+function dir(a){return{x:Math.sin(a*Math.PI/180),y:-Math.cos(a*Math.PI/180)};}
+function renderArm(){
+  const s=$("#arm-scene");if(!s)return;$$(".ad",s).forEach(e=>e.remove());const g=el("g",{class:"ad"},s);
+  line(30,A.oy,610,A.oy,"#262a33",1.6,"",g);txt("桌面 Z=0",36,A.oy+18,{fill:"#5b6270","font-size":10},g);
+  rect(A.ox-24,A.oy,48,20,5,"#1b1e24","#2a2f3a",g);
+  const p0={x:A.ox,y:A.oy};const d1=dir(S.th1),d2=dir(S.th1+S.th2),d3=dir(S.th1+S.th2+S.th3);
+  const p1={x:p0.x+A.L1*d1.x*A.sc,y:p0.y+A.L1*d1.y*A.sc};
+  const p2={x:p1.x+A.L2*d2.x*A.sc,y:p1.y+A.L2*d2.y*A.sc};
+  const p3={x:p2.x+A.Lt*d3.x*A.sc,y:p2.y+A.Lt*d3.y*A.sc};
+  line(p0.x,p0.y,p1.x,p1.y,"#22d3ee",7,"",g,{"stroke-linecap":"round"});
+  line(p1.x,p1.y,p2.x,p2.y,"#a78bfa",6,"",g,{"stroke-linecap":"round"});
+  line(p2.x,p2.y,p3.x,p3.y,"#34d399",5,"",g,{"stroke-linecap":"round"});
+  el("circle",{cx:p0.x,cy:p0.y,r:8,fill:"#16181d",stroke:"#22d3ee","stroke-width":2},g);
+  el("circle",{cx:p1.x,cy:p1.y,r:7,fill:"#16181d",stroke:"#a78bfa","stroke-width":2},g);
+  el("circle",{cx:p2.x,cy:p2.y,r:6.5,fill:"#16181d",stroke:"#34d399","stroke-width":2},g);
+  const jw=14;line(p3.x-jw,p3.y,p3.x+jw,p3.y,"#f59e0b",4,"",g,{"stroke-linecap":"round"});
+  const tool=(S.th1+S.th2+S.th3)%360;const tw=tool>180?tool-360:tool;
+  renderGripper();
+  const readout=$("#arm-readout");
+  readout.innerHTML='θ₁ <b>'+(S.th1).toFixed(0)+'°</b> · θ₂ <b>'+(S.th2).toFixed(0)+'°</b> · θ₃（腕）<b>'+(S.th3).toFixed(0)+'°</b> · 工具轴 <b>'+(tw).toFixed(0)+'°</b> · roll <b>'+(S.roll).toFixed(0)+'°</b> · 夹爪开度 <b>'+(S.grip).toFixed(0)+'px</b>';
+}
+function renderGripper(){
+  const s=$("#gripper-view");if(!s)return;$$(".gd",s).forEach(e=>e.remove());const g=el("g",{class:"gd"},s);
+  const cx=170,cy=120;
+  el("circle",{cx,cy,r:64,fill:"none",stroke:"#262a33","stroke-width":1.5},g);
+  txt("俯视（沿工具轴）",cx,32,{fill:"#5b6270","font-size":10,"text-anchor":"middle"},g);
+  const has=$("#has-block").checked;
+  if(has){rect(cx-BLOCK/2,cy-BLOCK/2,BLOCK,BLOCK,6,"#f59e0b","#b45309",g);txt("块",cx,cy+4,{fill:"#7c2d12","font-size":10,"text-anchor":"middle"},g);}
+  // 夹爪：两指沿 roll 方向，开度 grip
+  const a=S.roll*Math.PI/180;const u={x:Math.cos(a),y:Math.sin(a)},n={x:-Math.sin(a),y:Math.cos(a)};
+  const eff=has?Math.max(S.grip,BLOCK):S.grip;const half=eff/2;
+  const drawJaw=(off)=>{const c={x:cx+n.x*off,y:cy+n.y*off};const e1={x:c.x+u.x*42,y:c.y+u.y*42},e2={x:c.x-u.x*42,y:c.y-u.y*42};line(e1.x,e1.y,e2.x,e2.y,"#e5e7eb",3,"",g,{"stroke-linecap":"round"});};
+  drawJaw(-half);drawJaw(half);
+  // 压紧量判断（指令 gap = S.grip；实际 gap 被块顶住，压紧量 = 实际 − 指令）
+  const target=S.grip, actual=has?Math.max(S.grip,BLOCK):S.grip;
+  const press=Math.max(0, actual-target);
+  const grabbed=has&&press>=4;
+  txt(grabbed?"夹到 ✓":"没夹到 ⚠",cx,cy+88,{fill:grabbed?"#34d399":"#f87171","font-size":12,"font-weight":700,"text-anchor":"middle"},g);
+  txt("压紧量 "+press.toFixed(0)+"px（实际 "+actual.toFixed(0)+" − 指令 "+target.toFixed(0)+"）",cx,cy+106,{fill:"#8a919d","font-size":10,"text-anchor":"middle"},g);
+}
+function tween(dur,onU,onD){const t0=performance.now();(function f(n){const t=Math.min(1,(n-t0)/dur);onU(ease(t));if(t<1)requestAnimationFrame(f);else onD&&onD();})(t0);}
+function seq(steps){let i=0;const run=()=>{if(i>=steps.length)return;steps[i](run);i++;};run();}
+function moveTo(R,Z,dur,cb){const s={th1:S.th1,th2:S.th2,th3:S.th3};const ik=ikRZ(R,Z+A.Lt);const t3=180-(ik.th1+ik.th2);tween(dur,(t)=>{S.th1=s.th1+(ik.th1-s.th1)*t;S.th2=s.th2+(ik.th2-s.th2)*t;S.th3=s.th3+(t3-s.th3)*t;renderArm();},cb);}
+
+function actMoveA(){moveTo(170,70,900);}
+function actMoveB(){moveTo(120,12,900);}
+function actWrist(){const a=S.th3,b=a-52;tween(800,t=>{S.th3=a+(b-a)*t;renderArm();},()=>tween(700,t=>{S.th3=b+(a-b)*t;renderArm();}));}
+function actRoll(){const a=S.roll,b=a+88;tween(900,t=>{S.roll=a+(b-a)*t;renderArm();},()=>tween(600,t=>{S.roll=b+(a-b)*t;renderArm();}));}
+function actGripClose(){const a=S.grip,b=6;tween(700,t=>{S.grip=a+(b-a)*t;renderArm();});}
+function actGripOpen(){const a=S.grip,b=34;tween(500,t=>{S.grip=a+(b-a)*t;renderArm();});}
+function actHome(){seq([
+  cb=>{const a=S.th3,r=S.roll;tween(500,t=>{S.th3=a+(10-a)*t;S.roll=r+(0-r)*t;renderArm();},cb);}, // ① 收腕
+  cb=>{const a=S.th1,b=S.th2;tween(700,t=>{S.th1=a+(90-a)*t;S.th2=b+(0-b)*t;renderArm();},cb);}, // ② 伸直
+  cb=>{const a=S.th1,b=S.th2;tween(800,t=>{S.th1=a+(-15-a)*t;S.th2=b+(70-b)*t;renderArm();},cb);}, // ③ 折臂
+]);}
+function actDemo(){seq([
+  cb=>{S.th1=-15;S.th2=70;S.th3=10;S.roll=0;S.grip=34;renderArm();cb();},
+  cb=>moveTo(120,70,700,cb),
+  cb=>tween(500,t=>{S.roll+=(30-S.roll)*t;renderArm();},cb),
+  cb=>moveTo(120,12,700,cb),
+  cb=>tween(600,t=>{S.grip=34+(6-34)*t;renderArm();},cb),
+  cb=>moveTo(120,70,700,cb),
+]);}
+function bindArm(){
+  const acts={ "move-a":actMoveA,"move-b":actMoveB,"wrist":actWrist,"roll":actRoll,"grip-close":actGripClose,"grip-open":actGripOpen,"home":actHome,"demo":actDemo };
+  $$("#arm-btns .btn").forEach(b=>b.addEventListener("click",()=>{acts[b.dataset.act]();}));
+  $("#has-block").addEventListener("change",renderGripper);
+}
+
+/* ================= 导航 / 展示 ================= */
+function bindNav(){
+  const items=$$("#nav .nav-item");
+  items.forEach(it=>it.addEventListener("click",()=>{const s=$("#"+it.dataset.target);if(s)s.scrollIntoView({behavior:"smooth"});}));
+  const obs=new IntersectionObserver(es=>es.forEach(en=>{if(en.isIntersecting)items.forEach(it=>it.classList.toggle("active",it.dataset.target===en.target.id));}),{rootMargin:"-35% 0px -55% 0px"});
+  $$(".step").forEach(s=>obs.observe(s));
+  const ro=new IntersectionObserver(es=>es.forEach(en=>{if(en.isIntersecting){en.target.classList.add("in");ro.unobserve(en.target);}}),{threshold:.06});
+  $$(".reveal").forEach(e=>ro.observe(e));
+}
+function playJourney(){runOverview();const seq=["step-5","step-4","step-3","step-2","step-1"];let i=0;(function nx(){if(i>=seq.length)return;const s=$("#"+seq[i]);s.scrollIntoView({behavior:"smooth"});i++;setTimeout(nx,800);})();}
+
+function safe(fn){try{fn();}catch(e){console.error(e);}}
+function init(){
+  safe(buildOverview);safe(buildPidLoop);safe(buildPidPlot);safe(bindPid);safe(buildTtl);safe(buildPacket);
+  safe(buildBusFlow);safe(buildTraceDetail);safe(bindTrace);
+  safe(buildRobotMap);safe(buildRobotFlow);safe(buildUiFlow);
+  safe(bindClamp);safe(bindWrap);safe(bindEase);
+  safe(renderArm);safe(bindArm);
+  safe(bindNav);
+  safe(()=>$("#btn-play").addEventListener("click",playJourney));
+  safe(()=>$("#btn-loop").addEventListener("click",runOverview));
+  safe(()=>$("#btn-step-packet").addEventListener("click",stepPacket));
+  setTimeout(runOverview,500);
+}
+window.addEventListener("error",e=>{try{const m=(e.error&&e.error.stack)?String(e.error.stack):(e.message||e.type);console.error(m);const d=document.createElement("div");d.style.cssText="position:fixed;bottom:0;left:0;right:0;background:#7f1d1d;color:#fff;padding:8px 14px;font:11px/1.4 monospace;z-index:9999;white-space:pre-wrap;max-height:32vh;overflow:auto";d.textContent="JS 错误:\n"+m;document.body&&document.body.appendChild(d);}catch(_){}});
+document.addEventListener("DOMContentLoaded",init);
+</script>
+</body>
+</html>

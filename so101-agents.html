@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SO-101 机械臂 · 模型链路（四个智能体 + 一条流水线）</title>
+<style>
+:root{
+  --bg:#0b0c0f;
+  --panel:#121418;
+  --panel2:#16181d;
+  --line:#1f232b;
+  --line-soft:#262a33;
+  --text:#eceef2;
+  --muted:#8a919d;
+  --faint:#5b6270;
+  --accent:#6366f1;
+  --accent-soft:rgba(99,102,241,.14);
+  --look:#6366f1;   /* 感知 */
+  --plan:#f59e0b;   /* 规划 */
+  --exec:#a78bfa;   /* 执行 */
+  --verify:#22d3ee; /* 判定 */
+  --vla:#34d399;    /* VLA */
+  --ok:#34d399;
+  --warn:#f87171;
+  --font:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",Roboto,Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Cascadia Code",monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:var(--font);color:var(--text);background:var(--bg);line-height:1.65;min-height:100vh;-webkit-font-smoothing:antialiased}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+::selection{background:rgba(99,102,241,.3)}
+
+.side{position:fixed;inset:0 auto 0 0;width:232px;padding:24px 16px;border-right:1px solid var(--line);background:rgba(11,12,15,.9);backdrop-filter:blur(6px);display:flex;flex-direction:column;gap:18px;z-index:50;overflow-y:auto}
+.brand{padding:0 8px}
+.brand .mark{font-family:var(--mono);font-weight:700;font-size:12px;color:var(--accent);letter-spacing:1px}
+.brand h1{font-size:15px;font-weight:700;margin-top:4px}
+.brand small{font-size:11px;color:var(--faint)}
+nav{display:flex;flex-direction:column;gap:2px}
+.nav-item{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;color:var(--muted);font-size:13px;cursor:pointer;border:1px solid transparent;transition:.15s;position:relative}
+.nav-item:hover{background:var(--panel2);color:var(--text)}
+.nav-item .no{font-family:var(--mono);font-size:11px;color:var(--faint);width:16px;flex:0 0 auto}
+.nav-item b{font-weight:600}
+.nav-item.active{color:var(--text);background:var(--panel2);border-color:var(--line)}
+.nav-item.active .no{color:var(--accent)}
+.nav-item.active::after{content:"";position:absolute;right:-16px;width:2px;height:20px;background:var(--accent)}
+.side .legend{margin-top:auto;padding:12px 10px;font-size:11px;color:var(--faint);border-top:1px solid var(--line)}
+.side .legend .row{display:flex;align-items:center;gap:8px;margin:5px 0}
+.dot{width:8px;height:8px;border-radius:50%;flex:0 0 auto}
+
+.main{margin-left:232px;padding:0 48px 100px;max-width:1140px}
+.topbar{position:sticky;top:0;z-index:40;margin:0 -48px;padding:14px 48px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:rgba(11,12,15,.85);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.topbar .t{font-size:15px;font-weight:700}
+.topbar .s{font-size:11.5px;color:var(--faint)}
+.topbar .spacer{flex:1}
+.btn{display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border-radius:8px;cursor:pointer;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:12.5px;font-weight:600;font-family:var(--font);transition:.15s}
+.btn:hover{background:#1d2026;border-color:var(--line-soft)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{background:#5457e8}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+
+.hero{padding:46px 0 6px}
+.hero h2{font-size:30px;font-weight:800;letter-spacing:-.5px}
+.hero p{color:var(--muted);margin-top:10px;font-size:14px;max-width:800px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.chip{font-family:var(--mono);font-size:11px;padding:5px 11px;border-radius:7px;border:1px solid var(--line);color:var(--muted);background:var(--panel)}
+
+.step{padding-top:70px;scroll-margin-top:80px}
+.step-head{display:flex;align-items:flex-start;gap:14px;margin-bottom:20px}
+.step-head .big{width:44px;height:44px;border-radius:10px;flex:0 0 auto;display:grid;place-items:center;font-family:var(--mono);font-weight:700;font-size:17px;background:var(--accent-soft);color:var(--accent)}
+.step-head h3{font-size:21px;font-weight:750;letter-spacing:-.3px}
+.step-head .en{font-family:var(--mono);font-size:10.5px;color:var(--faint);letter-spacing:1.2px;text-transform:uppercase;margin-bottom:3px}
+.step-head p{color:var(--muted);font-size:13px;margin-top:5px;max-width:800px}
+
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px 22px;margin-bottom:14px}
+.card h4{font-size:14px;font-weight:700;margin-bottom:3px;display:flex;align-items:center;gap:8px}
+.card h4 .tag{font-size:10px;font-family:var(--mono);color:var(--faint);font-weight:500;letter-spacing:.5px}
+.card .desc{font-size:12.5px;color:var(--muted);margin-bottom:16px;max-width:860px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+@media(max-width:940px){.grid2,.grid3,.grid4{grid-template-columns:1fr}}
+
+.svgbox{width:100%;overflow:hidden;border-radius:10px;background:var(--panel2);border:1px solid var(--line)}
+.svgbox svg{display:block;width:100%;height:auto}
+.mono{font-family:var(--mono)}
+.flow-line{stroke-dasharray:4 6;animation:dash 1.4s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-20}}
+
+table.tbl{width:100%;border-collapse:collapse;font-size:12px}
+table.tbl th,table.tbl td{padding:9px 12px;border-bottom:1px solid var(--line);text-align:left}
+table.tbl th{color:var(--faint);font-weight:600;font-size:10.5px;letter-spacing:.5px;text-transform:uppercase}
+table.tbl td{color:var(--muted)}
+table.tbl td b{color:var(--text);font-weight:600}
+table.tbl .agent{font-family:var(--mono);font-size:11px}
+.badge{display:inline-block;padding:1px 8px;border-radius:6px;font-family:var(--mono);font-size:10px}
+.badge.look{background:rgba(99,102,241,.14);color:var(--look)}
+.badge.plan{background:rgba(245,158,11,.14);color:var(--plan)}
+.badge.verify{background:rgba(34,211,238,.14);color:var(--verify)}
+.badge.vla{background:rgba(52,211,153,.14);color:var(--vla)}
+.badge.exec{background:rgba(167,139,250,.14);color:var(--exec)}
+
+/* 流程追踪 */
+.trace{display:flex;flex-direction:column;gap:6px;margin:6px 0}
+.tcell{display:flex;gap:12px;align-items:baseline;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);font-size:12px;color:var(--muted);transition:.18s}
+.tcell .no{font-family:var(--mono);font-size:10px;color:var(--faint);width:20px;flex:0 0 auto}
+.tcell .op{font-family:var(--mono);font-weight:700;color:var(--text);min-width:150px}
+.tcell .arg{font-family:var(--mono);color:var(--muted)}
+.tcell.on{border-color:var(--accent);background:var(--accent-soft)}
+.tcell.on .op{color:var(--accent)}
+
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;font-size:12px;color:var(--muted)}
+.kv b{color:var(--text);font-family:var(--mono);font-weight:600}
+.foot{font-size:11px;color:var(--faint);margin-top:10px}
+.reveal{opacity:1}
+.tile{border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--panel2)}
+.tile b{display:block;font-size:13px;margin-bottom:6px}
+.tile p{font-size:11.5px;color:var(--muted);line-height:1.6}
+
+@media(max-width:860px){
+  .side{position:static;width:100%;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px}
+  nav{flex-direction:row;flex-wrap:wrap}
+  .side .legend{display:none}
+  .main{margin-left:0;padding:0 16px 70px}
+  .topbar{margin:0 -16px;padding:12px 16px}
+}
+</style>
+</head>
+<body>
+
+<aside class="side">
+  <div class="brand">
+    <div class="mark">SO-101 · MODELS</div>
+    <h1>模型链路</h1>
+    <small>四个智能体 + 一条流水线</small>
+  </div>
+  <nav id="nav">
+    <div class="nav-item active" data-target="overview"><span class="no">◎</span><b>总览</b></div>
+    <div class="nav-item" data-target="step-look"><span class="no">1</span><b>look · 感知</b></div>
+    <div class="nav-item" data-target="step-plan"><span class="no">2</span><b>plan · 规划</b></div>
+    <div class="nav-item" data-target="step-exec"><span class="no">3</span><b>exec · 执行</b></div>
+    <div class="nav-item" data-target="step-verify"><span class="no">4</span><b>verify · 判定</b></div>
+    <div class="nav-item" data-target="step-vla"><span class="no">5</span><b>VLA · 备用</b></div>
+    <div class="nav-item" data-target="step-why"><span class="no">6</span><b>设计原理</b></div>
+  </nav>
+</aside>
+
+<main class="main">
+
+  <div class="topbar">
+    <div>
+      <div class="t">模型链路：从「看一眼」到「抓起来」</div>
+      <div class="s">VLM 只出意图，数值交给 CV 与运动学</div>
+    </div>
+    <div class="spacer"></div>
+    <a class="btn" href="so101-chain.html">查看控制链路 →</a>
+    <button class="btn primary" id="btn-play">▶ 播放一条数据走完全程</button>
+  </div>
+
+  <div class="hero reveal">
+    <h2>四个智能体 + 一条流水线</h2>
+    <p>把「机器人抓取」拆成四个各司其职的模型：本地小 VLM 负责<b>看</b>，云端大模型负责<b>想</b>，VLM+CV 混合模块负责<b>判</b>，可选的端到端 VLA 负责<b>直接动</b>。四者靠约定好的 JSON 接口和固定坐标链串联。</p>
+  </div>
+
+  <!-- ============ 总览 ============ -->
+  <section class="step" id="overview" style="padding-top:38px">
+    <div class="card reveal">
+      <h4>流水线总览 </h4>
+      <div class="desc">主流水线（默认）：相机拍照 → look 找块 → plan 排序列 → 开环执行（逆运动学）→ verify 判结果。VLA 是端到端备用路径，直接从「图像+关节」出关节动作。</div>
+      <div class="svgbox"><svg id="pipeline" viewBox="0 0 900 300"></svg></div>
+    </div>
+
+    <div class="card reveal">
+      <h4>四个智能体 </h4>
+      <table class="tbl">
+        <tr><th>#</th><th>智能体</th><th>模型</th><th>部署</th><th>端口</th><th>职责</th></tr>
+        <tr><td>1</td><td class="agent"><b>look 感知</b></td><td>Cosmos-Reason2-2B</td><td>gr00t 环境 · 本地 GPU</td><td class="mono">8766</td><td>从俯视照片找方块，给中心像素坐标</td></tr>
+        <tr><td>2</td><td class="agent"><b>plan 规划</b></td><td>deepseek-chat</td><td>云端 API（HTTP）</td><td class="mono">—</td><td>把「红块放黄块上」排成原语序列</td></tr>
+        <tr><td>3</td><td class="agent"><b>verify 判定</b></td><td>deepseek 视觉 + CV</td><td>云端 + 本地</td><td class="mono">—</td><td>判断放置结果成不成功</td></tr>
+        <tr><td>4</td><td class="agent"><b>动作 VLA</b></td><td>GR00T N1.7</td><td>gr00t 环境 · 本地</td><td class="mono">8765</td><td>图像 → 关节动作，端到端（备用）</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============ ① look ============ -->
+  <section class="step" id="step-look">
+    <div class="step-head reveal">
+      <div class="big">1</div>
+      <div>
+        <h3>look：本地小 VLM 找块</h3>
+        <p><span class="mono">camera.py</span> 抓一帧 640×480 俯视图，base64 后 POST 到 <span class="mono">http://127.0.0.1:8766/look</span>，本地 Cosmos-Reason2-2B 找方块，输出中心坐标；角度不信任 VLM，改用 CV。</p>
+      </div>
+    </div>
+
+    <div class="card reveal">
+      <h4>look 的数据流 <span class="tag">图像 → 块坐标</span></h4>
+      <div class="svgbox"><svg id="look-flow" viewBox="0 0 900 200"></svg></div>
+      <div class="foot">位置靠 VLM（语义：哪个是红块）；角度靠 CV（几何精确）；像素→毫米靠单应（纯几何闭式解）。</div>
+    </div>
+
+    <div class="card reveal">
+      <h4>一个实例 <span class="tag">0–1000 归一化 → 像素 → 毫米</span></h4>
+      <div class="grid2">
+        <div class="svgbox"><svg id="look-example" viewBox="0 0 420 300"></svg></div>
+        <div>
+          <div class="kv" style="margin-bottom:8px">
+            <b>VLM 输出</b><span><span class="mono">&lt;answer&gt;{"red":[389,192]}&lt;/answer&gt;</span>（0–1000 归一化）</span>
+            <b>→ 像素</b><span><span class="mono">u = 389/1000×640 ≈ 249</span>，v = 192/1000×480 ≈ 92</span>
+            <b>角度</b><span>CV 的 cv_angle（HSV 掩膜 + minAreaRect % 90）≈ 30°</span>
+            <b>→ 桌面 mm</b><span>pixel_to_plane 单应 → (92, 15) mm</span>
+            <b>→ 机械臂 mm</b><span>board_fix 固定偏移 (+30, 0) → (122, 15) mm</span>
+          </div>
+          <div class="foot">最终输出：<span class="mono">{"red": {"u":249, "v":92, "angle":30, "X":122, "Y":15}}</span>（数值为示意）。</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ ② plan ============ -->
+  <section class="step" id="step-plan">
+    <div class="step-head reveal">
+      <div class="big">2</div>
+      <div>
+        <h3>plan：云端大模型排序列</h3>
+        <p>把 look 的板坐标 + 角度 + 任务指令 + 演示库摘要拼成<b>纯文本</b>提示词，调 deepseek-chat 排出 <span class="mono">move_xyz / gripper / roll</span> 原语序列。<b>不给图片</b>（像素坐标会和毫米混淆）。</p>
+      </div>
+    </div>
+
+    <div class="card reveal">
+      <h4>提示词怎么拼 </h4>
+      <div class="grid2">
+        <div class="tile">
+          <b>输入（拼进提示词）</b>
+          <div class="kv">
+            <b>scene</b><span>块坐标+角度：red (122, 15) angle 30°…</span>
+            <b>reference</b><span>演示库摘要 demo_context（上次怎么抓放）</span>
+            <b>instruction</b><span>任务指令（如「红块放黄块上」）</span>
+            <b>白名单</b><span>move_xyz / gripper / roll</span>
+            <b>few-shot</b><span>一个完整示例（见下方 9 步）</span>
+          </div>
+        </div>
+        <div class="tile">
+          <b>模型 + 过滤</b>
+          <div class="kv">
+            <b>接口</b><span>POST /v1/chat/completions，model deepseek-chat</span>
+            <b>temperature</b><span>0（确定性）</span>
+            <b>系统提示</b><span>"You are a precise robot motion planner. Output ONLY valid JSON."</span>
+            <b>输出过滤</b><span>白名单 PRIMITIVES = ("move_xyz","gripper","roll")，剥掉多余键</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card reveal">
+      <h4>排出的序列 </h4>
+      <div class="desc">点击「下一步」看这条序列怎么把「抓红块放黄块上」拆成 9 个原语。</div>
+      <div class="trace" id="plan-trace"></div>
+      <div style="margin-top:12px;display:flex;gap:8px;align-items:center">
+        <button class="btn" id="btn-plan-prev">← 上一步</button>
+        <button class="btn primary" id="btn-plan-next">下一步 →</button>
+        <span class="foot" id="plan-note" style="margin:0">点击「下一步」开始。</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ ③ exec ============ -->
+  <section class="step" id="step-exec">
+    <div class="step-head reveal">
+      <div class="big">3</div>
+      <div>
+        <h3>exec：开环执行</h3>
+        <p><span class="mono">atoms.move_xyz / gripper / roll</span> 把原语翻译成 6 关节角（逆运动学 + 限位 + 插值），一路跑完（开环），结束归位 + 松力矩。</p>
+      </div>
+    </div>
+
+    <div class="card reveal">
+      <h4>原语 → 关节角的翻译 <span class="tag">执行时每步都走这条链</span></h4>
+      <div class="svgbox"><svg id="exec-flow" viewBox="0 0 900 230"></svg></div>
+      <div class="foot">开环意味着执行阶段不拍照核验——对错留到第 4 步 verify 判。</div>
+    </div>
+  </section>
+
+  <!-- ============ ④ verify ============ -->
+  <section class="step" id="step-verify">
+    <div class="step-head reveal">
+      <div class="big">4</div>
+      <div>
+        <h3>verify：混合判定</h3>
+        <p>VLM 问 4 个是/否问题 + 给一个结论标签；CV 用 look 的板坐标算中心偏差 mm + 朝向差°。两者不一致时<b>以 CV 为准</b>。</p>
+      </div>
+    </div>
+
+    <div class="card reveal">
+      <div class="grid2">
+        <div class="tile">
+          <b>VLM（deepseek 视觉）</b>
+          <div class="kv">
+            <b>4 问</b><span>src 可见？dst 可见？是否正上方？边缘朝向一致？</span>
+            <b>结论</b><span>从 success / no_grasp / dropped / misplaced / unclear 选一个</span>
+            <b>附加</b><span>confidence + offset 估计</span>
+          </div>
+        </div>
+        <div class="tile">
+          <b>CV（几何）</b>
+          <div class="kv">
+            <b>中心偏差</b><span>dist = hypot(src.X−dst.X, src.Y−dst.Y) mm</span>
+            <b>朝向差</b><span>|src.angle − dst.angle| % 90 对称处理</span>
+            <b>容差</b><span>tol_mm · tol_deg（在 config.verify 可改）</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="svgbox" style="margin-top:14px"><svg id="verify-flow" viewBox="0 0 900 240"></svg></div>
+
+      <div style="margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <button class="btn" id="btn-verify-toggle">切换：让 VLM 与 CV 不一致</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ VLA 备用 ============ -->
+  <section class="step" id="step-vla">
+    <div class="step-head reveal">
+      <div class="big">5</div>
+      <div>
+        <div class="en">VLA · 端到端备用路径 · policy_groot.py / policy_client.py</div>
+        <h3>动作 VLA：端到端「直接动」（可选）</h3>
+        <p>GR00T N1.7 跳过 look/plan/exec，直接从「front + wrist 图像 + 关节状态 + 语言指令」回归出关节动作，走 <span class="mono">POST :8765/act</span>。</p>
+      </div>
+    </div>
+
+    <div class="card reveal">
+      <h4>VLA 的输入输出 <span class="tag">图像 → 关节动作</span></h4>
+      <div class="svgbox"><svg id="vla-flow" viewBox="0 0 900 260"></svg></div>
+      <div class="foot">动作块 T=16 行，客户端只取前 replan_every 行执行，并对每步再限 <span class="mono">MAX_STEP_DEG=3°</span>，防止第一帧大动作甩臂。</div>
+    </div>
+  </section>
+
+  <div class="foot" style="margin-top:34px;text-align:center">SO-101 模型链路 · 内容基于 so101-arm/ 实际代码（serve_vlm.py / planner.py / verify.py / policy_groot.py / skills.py）</div>
+</main>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4a5160"/>
+    </marker>
+  </defs>
+</svg>
+
+<script>
+"use strict";
+const NS="http://www.w3.org/2000/svg";
+const $=(s,el=document)=>el.querySelector(s);
+const $$=(s,el=document)=>Array.from(el.querySelectorAll(s));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+function el(n,a,p){const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e;}
+function txt(s,x,y,o={},p){const t=el("text",{x,y,...o},p);t.textContent=s;return t;}
+function rect(x,y,w,h,r,fill,stroke,p,ex={}){return el("rect",{x,y,width:w,height:h,rx:r||8,fill:fill||"#16181d",stroke:stroke||"#1f232b",...ex},p);}
+function line(x1,y1,x2,y2,s,w,d,p,ex={}){return el("line",{x1,y1,x2,y2,stroke:s||"#2a2f3a",strokeWidth:w||1.3,...(d?{"stroke-dasharray":d}:{}),...ex},p);}
+function al(x1,y1,x2,y2,s,w,p){return line(x1,y1,x2,y2,s,w,"",p,{"marker-end":"url(#arr)"});}
+function box(x,y,w,h,title,sub,color,p){const g=el("g",{},p);rect(x,y,w,h,10,"#16181d",color+"66",g,{"stroke-width":1.3});txt(title,x+w/2,y+22,{fill:"#eceef2","font-size":12,"font-weight":650,"text-anchor":"middle"},g);if(sub)txt(sub,x+w/2,y+40,{fill:"#8a919d","font-size":9.5,"text-anchor":"middle"},g);return g;}
+
+const packets=[];
+function spawn(svg,pts,color,dur,onDone){if(!pts||pts.length<2){if(onDone)onDone();return;}const c=el("circle",{r:4,fill:color,opacity:.9},svg);const t0=performance.now();(function f(n){const t=Math.max(0,Math.min(1,(n-t0)/dur));const seg=t*(pts.length-1);const i=Math.min(pts.length-2,Math.floor(seg));const fr=seg-i;c.setAttribute("cx",pts[i].x+(pts[i+1].x-pts[i].x)*fr);c.setAttribute("cy",pts[i].y+(pts[i+1].y-pts[i].y)*fr);if(t<1)requestAnimationFrame(f);else{c.remove();if(onDone)onDone();}})(t0);packets.push(c);}
+
+/* ================= 总览流水线 ================= */
+function buildPipeline(){
+  const s=$("#pipeline");s.innerHTML="";
+  const nodes=[
+    {x:28, w:120, t:"相机拍照", sub:"camera.py 640×480", c:"#5b6270"},
+    {x:196, w:150, t:"① look 感知", sub:"Cosmos-2B · :8766", c:"#6366f1"},
+    {x:386, w:150, t:"② plan 规划", sub:"deepseek-chat 云端", c:"#f59e0b"},
+    {x:576, w:150, t:"③ exec 执行", sub:"atoms · 逆运动学", c:"#a78bfa"},
+    {x:766, w:130, t:"④ verify 判定", sub:"VLM + CV", c:"#22d3ee"},
+  ];
+  const y=80,h=70;
+  nodes.forEach(n=>box(n.x,y,n.w,h,n.t,n.sub,n.c,s));
+  al(148,y+35,196,y+35,"#4a5160",1.8,s);
+  al(346,y+35,386,y+35,"#6366f1",1.8,s);
+  al(536,y+35,576,y+35,"#f59e0b",1.8,s);
+  al(726,y+35,766,y+35,"#a78bfa",1.8,s);
+  // 数据形态标签
+  txt("图片+base64",164,y-8,{fill:"#5b6270","font-size":9.5,"text-anchor":"middle"},s);
+  txt("{red:{X,Y,angle}}",366,y-8,{fill:"#5b6270","font-size":9.5,"text-anchor":"middle"},s);
+  txt("actions[...]",556,y-8,{fill:"#5b6270","font-size":9.5,"text-anchor":"middle"},s);
+  txt("6 关节角",746,y-8,{fill:"#5b6270","font-size":9.5,"text-anchor":"middle"},s);
+  txt("{final, offset_mm}",831,y+100,{fill:"#5b6270","font-size":9.5,"text-anchor":"middle"},s);
+  // 开环 / 闭环标注
+  txt("开环：执行不核验",630,y+100,{fill:"#8a919d","font-size":10,"text-anchor":"middle"},s);
+  // VLA 备用分支
+  line(88,180,88,150,"#262a33",1.4,"3 3",s);
+  line(88,180,420,180,"#34d399",1.4,"5 5",s);
+  al(420,180,450,180,"#34d399",1.6,s);
+  box(452,158,150,46,"VLA GR00T N1.7","端到端 · :8765","#34d399",s);
+  al(602,181,620,181,"#34d399",1.6,s);
+  txt("直接动（备用）",610,206,{fill:"#34d399","font-size":10,"text-anchor":"middle"},s);
+  txt("图像+关节 → 关节动作",690,206,{fill:"#5b6270","font-size":10,"text-anchor":"middle"},s);
+  txt("相机+关节状态",30,168,{fill:"#5b6270","font-size":9.5},s);
+  // 流动
+  const dn=[{x:88,y:115},{x:196,y:115},{x:346,y:115},{x:536,y:115},{x:726,y:115},{x:831,y:115}];
+  window.pipe={s,dn};
+}
+function runPipeline(){const d=window.pipe;if(!d)return;const p=[{x:88,y:115}].concat(d.dn);for(let i=1;i<p.length;i++){spawn(d.s,[p[i-1],p[i]],i<=3?"#f59e0b":"#22d3ee",340);}}
+
+/* ================= look 数据流 ================= */
+function buildLookFlow(){
+  const s=$("#look-flow");s.innerHTML="";
+  const steps=[["camera.py","抓帧 640×480","#5b6270"],["jpg + base64","POST :8766/look","#5b6270"],["Cosmos-2B","推理找块","#6366f1"],["<answer> JSON","0–1000 归一化","#6366f1"],["×W/1000","→ 实际像素","#a78bfa"],["cv_angle","HSV+minAreaRect","#22d3ee"],["pixel_to_plane","单应 → 桌面 mm","#22d3ee"],["+board_fix","+30mm 修正","#34d399"]];
+  const w=96,gap=10,x0=24,y=70,h=64;
+  steps.forEach((st,i)=>{const x=x0+i*(w+gap);box(x,y,w,h,st[0],st[1],st[2],s);if(i>0)al(x-10,y+32,x,y+32,"#4a5160",1.6,s);});
+  txt("输出：{red:{u,v,angle,X,Y}, ...}",450,160,{fill:"#8a919d","font-size":11},s);
+}
+
+/* ================= look 实例 ================= */
+function buildLookExample(){
+  const s=$("#look-example");s.innerHTML="";
+  // 俯视桌面
+  rect(20,20,220,180,8,"#0d1117","#262a33",s);
+  txt("俯视图 640×480",30,42,{fill:"#5b6270","font-size":10},s);
+  // 红块（在归一化 [389,192] → 像素 [249,92] 的位置，按比例画到 220x180 画布）
+  const rx=20+389/1000*220, ry=20+192/1000*180;
+  rect(rx-14,ry-14,28,28,5,"#f59e0b","#b45309",s);txt("红",rx,ry+4,{fill:"#7c2d12","font-size":10,"text-anchor":"middle"},s);
+  el("circle",{cx:rx,cy:ry,r:18,fill:"none",stroke:"#f87171","stroke-width":1.6,"stroke-dasharray":"3 3"},s);
+  txt("[389,192]→(249,92)",rx+26,ry-16,{fill:"#f87171","font-size":9.5},s);
+  // 黄块
+  const yx=20+520/1000*220, yy=20+240/1000*180;
+  rect(yx-14,yy-14,28,28,5,"#22d3ee","#0e7490",s);txt("黄",yx,yy+4,{fill:"#083344","font-size":10,"text-anchor":"middle"},s);
+  // 右侧坐标链
+  const chain=["0–1000 归一化 [389,192]","→ 像素 (249, 92)","→ 桌面 (92, 15) mm","→ +30 → (122, 15) mm"];
+  chain.forEach((c,i)=>{txt(c,260,40+i*26,{fill:i===3?"#34d399":"#8a919d","font-size":11},s);if(i>0)al(260,30+i*26,260,34+i*26,"#4a5160",1.2,s);});
+}
+
+/* ================= plan 序列 ================= */
+const PLAN=[
+  {op:"move_xyz", arg:"[10, 20, 80]", note:"到红块上方（搬运高度）"},
+  {op:"gripper", arg:"open", note:"张开夹爪"},
+  {op:"roll", arg:"30", note:"转腕对齐红块角度"},
+  {op:"move_xyz", arg:"[10, 20, 10]", note:"下降到抓取高度"},
+  {op:"gripper", arg:"close", note:"合爪夹住"},
+  {op:"move_xyz", arg:"[10, 20, 80]", note:"抬起到搬运高度"},
+  {op:"move_xyz", arg:"[30, 40, 80]", note:"到黄块上方"},
+  {op:"move_xyz", arg:"[30, 40, 35]", note:"下降到放置高度"},
+  {op:"gripper", arg:"open", note:"张开释放"},
+];
+function buildPlanTrace(){
+  const box=$("#plan-trace");box.innerHTML="";
+  PLAN.forEach((a,i)=>{
+    const d=document.createElement("div");d.className="tcell";d.dataset.i=i;
+    d.innerHTML='<span class="no">'+(i+1)+'</span><span class="op">'+a.op+'</span><span class="arg">'+a.arg+'</span><span style="margin-left:auto;color:var(--faint);font-size:11px">'+a.note+'</span>';
+    box.appendChild(d);
+  });
+  window.planIdx=-1;
+}
+function renderPlan(i){$$("#plan-trace .tcell").forEach(c=>c.classList.toggle("on",+c.dataset.i===i));$("#plan-note").textContent=i<0?"点击「下一步」开始。":("第 "+(i+1)+" / "+PLAN.length+" 步："+PLAN[i].op+"("+PLAN[i].arg+") — "+PLAN[i].note);}
+
+/* ================= exec 流程 ================= */
+function buildExecFlow(){
+  const s=$("#exec-flow");s.innerHTML="";
+  const steps=[["原语","move_xyz(x,y,z)","#a78bfa"],["pose_from_xyz","逆运动学","#6366f1"],["LIMITS 钳制","限位保护","#f59e0b"],["余弦插值","每步限幅 2.5°","#a78bfa"],["6 关节角","send_action","#22d3ee"]];
+  const w=150,gap=22,x0=30,y=80,h=70;
+  steps.forEach((st,i)=>{const x=x0+i*(w+gap);box(x,y,w,h,st[0],st[1],st[2],s);if(i>0)al(x-22,y+35,x,y+35,"#4a5160",1.8,s);});
+  txt("结束：归位 home() + 松力矩 release_torque()",40,190,{fill:"#8a919d","font-size":11},s);
+  // 流动
+  const dn=[{x:105,y:115},{x:277,y:115},{x:449,y:115},{x:621,y:115},{x:793,y:115}];
+  for(let i=1;i<dn.length;i++)spawn(s,[dn[i-1],dn[i]],"#a78bfa",300);
+}
+
+/* ================= verify 流程 ================= */
+let verifyDisagree=false;
+function buildVerifyFlow(){const s=$("#verify-flow");window.vf=s;}
+function drawVerifyFlow(){
+  const s=window.vf;if(!s)return;s.innerHTML="";
+  box(20,60,240,110,"VLM 判定","4 问 + verdict","#22d3ee",s);
+  box(330,60,240,110,"CV 判定","dist + angle_diff","#a78bfa",s);
+  box(640,60,240,110,"合并规则","一致→VLM 否则→CV","#6366f1",s);
+  al(260,115,330,115,"#22d3ee",2,s);al(570,115,640,115,"#a78bfa",2,s);
+  // VLM 细节
+  txt("q1 src可见 = yes",30,90,{fill:"#8a919d","font-size":10.5},s);
+  txt("q3 正上方 = "+ (verifyDisagree?"no":"yes"),30,106,{fill:"#8a919d","font-size":10.5},s);
+  txt("verdict = "+ (verifyDisagree?"misplaced":"success"),30,126,{fill:verifyDisagree?"#f87171":"#34d399","font-size":11,"font-weight":700},s);
+  // CV 细节
+  txt("offset_mm = "+ (verifyDisagree?"24.0":"2.1"),340,90,{fill:"#8a919d","font-size":10.5},s);
+  txt("angle_diff = "+ (verifyDisagree?"31.0":"3.0")+"°",340,106,{fill:"#8a919d","font-size":10.5},s);
+  txt("label = "+ (verifyDisagree?"misplaced":"success"),340,126,{fill:verifyDisagree?"#f87171":"#34d399","font-size":11,"font-weight":700},s);
+  // 合并结果
+  txt(verifyDisagree?"不一致 → 听 CV":"一致 → 听 VLM",650,92,{fill:verifyDisagree?"#f87171":"#34d399","font-size":11.5,"font-weight":700},s);
+  txt("final = "+ (verifyDisagree?"misplaced":"success"),650,118,{fill:verifyDisagree?"#f87171":"#34d399","font-size":13,"font-weight":800},s);
+  txt(verifyDisagree?"source = cv(覆盖 VLM)":"source = both",650,140,{fill:"#8a919d","font-size":10.5},s);
+}
+
+/* ================= VLA 流程 ================= */
+function buildVlaFlow(){
+  const s=$("#vla-flow");s.innerHTML="";
+  box(20,30,170,60,"front 图","俯视 · T=1","#5b6270",s);
+  box(20,120,170,60,"wrist 图","腕部 · T=1","#5b6270",s);
+  box(220,30,180,60,"state","single_arm(5)+gripper(1)","#6366f1",s);
+  box(220,120,180,60,"language","语言指令","#6366f1",s);
+  box(470,70,190,110,"GR00T N1.7","VLA 回归","#34d399",s);
+  box(720,70,160,110,"动作块","T=16 × 6 关节","#22d3ee",s);
+  al(190,60,220,60,"#5b6270",1.6,s);al(190,150,220,150,"#5b6270",1.6,s);
+  al(400,60,470,60,"#6366f1",1.6,s);al(400,150,470,150,"#6366f1",1.6,s);
+  al(660,125,720,125,"#34d399",1.8,s);
+  txt("POST :8765/act",400,200,{fill:"#8a919d","font-size":10.5,"text-anchor":"middle"},s);
+  txt("每步往返 ~1.4s",720,210,{fill:"#5b6270","font-size":10.5,"text-anchor":"middle"},s);
+  const dn=[{x:400,y:125},{x:470,y:125},{x:660,y:125},{x:720,y:125}];
+  for(let i=1;i<dn.length;i++)spawn(s,[dn[i-1],dn[i]],"#34d399",320);
+}
+
+/* ================= 坐标链 ================= */
+function buildCoordChain(){
+  const s=$("#coord-chain");s.innerHTML="";
+  const steps=["0–1000 归一化","实际像素","桌面 mm（单应）","+board_fix","6 关节角（IK）"];
+  const w=66,gap=8,x0=20,y=60,h=52;
+  steps.forEach((st,i)=>{const x=x0+i*(w+gap);rect(x,y,w,h,7,"#16181d",i===4?"#6366f1":"#262a33",s);txt(st,x+w/2,y+h/2+3,{fill:i===4?"#6366f1":"#8a919d","font-size":9.5,"text-anchor":"middle"},s);if(i>0)al(x-8,y+h/2,x,y+h/2,"#4a5160",1.3,s);});
+  txt("唯一依赖 VLM 的一步",20,40,{fill:"#5b6270","font-size":9.5},s);
+  txt("确定性",300,40,{fill:"#34d399","font-size":9.5},s);
+}
+
+/* ================= 导航 / 展示 ================= */
+function bindNav(){
+  const items=$$("#nav .nav-item");
+  items.forEach(it=>it.addEventListener("click",()=>{const s=$("#"+it.dataset.target);if(s)s.scrollIntoView({behavior:"smooth"});}));
+  const obs=new IntersectionObserver(es=>es.forEach(en=>{if(en.isIntersecting)items.forEach(it=>it.classList.toggle("active",it.dataset.target===en.target.id));}),{rootMargin:"-35% 0px -55% 0px"});
+  $$(".step").forEach(s=>obs.observe(s));
+  const ro=new IntersectionObserver(es=>es.forEach(en=>{if(en.isIntersecting){en.target.classList.add("in");ro.unobserve(en.target);}}),{threshold:.06});
+  $$(".reveal").forEach(e=>ro.observe(e));
+}
+function playAll(){runPipeline();const seq=["step-look","step-plan","step-exec","step-verify","step-vla"];let i=0;(function nx(){if(i>=seq.length)return;const s=$("#"+seq[i]);s.scrollIntoView({behavior:"smooth"});i++;setTimeout(nx,1100);})();}
+
+function safe(fn){try{fn();}catch(e){console.error(e);}}
+function init(){
+  safe(buildPipeline);safe(buildLookFlow);safe(buildLookExample);safe(buildPlanTrace);renderPlan(-1);
+  safe(buildExecFlow);safe(buildVerifyFlow);drawVerifyFlow();safe(buildVlaFlow);safe(buildCoordChain);
+  safe(bindNav);
+  safe(()=>$("#btn-play").addEventListener("click",playAll));
+  safe(()=>$("#btn-plan-next").addEventListener("click",()=>{window.planIdx=Math.min(PLAN.length-1,window.planIdx+1);renderPlan(window.planIdx);}));
+  safe(()=>$("#btn-plan-prev").addEventListener("click",()=>{window.planIdx=Math.max(-1,window.planIdx-1);renderPlan(window.planIdx);}));
+  safe(()=>$("#btn-verify-toggle").addEventListener("click",()=>{verifyDisagree=!verifyDisagree;drawVerifyFlow();$("#verify-note").textContent=verifyDisagree?"当前：不一致 → 强制听 CV。":"当前：一致 → 听 VLM。";}));
+  setTimeout(runPipeline,400);
+}
+window.addEventListener("error",e=>{try{const m=(e.error&&e.error.stack)?String(e.error.stack):(e.message||e.type);console.error(m);const d=document.createElement("div");d.style.cssText="position:fixed;bottom:0;left:0;right:0;background:#7f1d1d;color:#fff;padding:8px 14px;font:11px/1.4 monospace;z-index:9999;white-space:pre-wrap;max-height:32vh;overflow:auto";d.textContent="JS 错误:\n"+m;document.body&&document.body.appendChild(d);}catch(_){}});
+document.addEventListener("DOMContentLoaded",init);
+</script>
+</body>
+</html>

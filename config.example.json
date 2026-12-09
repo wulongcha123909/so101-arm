@@ -1,0 +1,144 @@
+{
+  "workspace": "runs",
+  "task": "Pick up the red block and place it on the yellow block",
+  "robot": {
+    "type": "so101_follower",
+    "port": "COM24",
+    "id": "my_awesome_follower_arm",
+    "control_hz": 30,
+    "max_step_deg": 2.5,
+    "disable_torque_on_disconnect": false,
+    "pan_home": 0.0,
+    "wrist_home": 90.0,
+    "gripper_open": 45.0,
+    "gripper_close": 2.0,
+    "home_xy": [0.145, 0.03],
+    "safe_height": 0.09,
+    "rest_xy": [14.0, 14.0],
+    "rest_z": 70.0,
+    "rest_pose": {
+      "shoulder_pan": 0.1,
+      "shoulder_lift": -98.4,
+      "elbow_flex": 93.4,
+      "wrist_flex": 67.5,
+      "wrist_roll": 3.9,
+      "gripper": 45.0
+    }
+  },
+  "vision": {
+    "camera_index": 0,
+    "wrist_camera_index": 2,
+    "wrist_camera": "observation.images.handeye",
+    "width": 640,
+    "height": 480,
+    "look_backend": "local",
+    "local_vlm_url": "http://127.0.0.1:8766"
+  },
+  "judge": {
+    "backend": "vlm_api",
+    "base_url": "https://api.deepseek.com/v1",
+    "model": "deepseek-chat",
+    "api_key_env": "DASHSCOPE_API_KEY",
+    "n_frames": 10,
+    "lo": 0.35,
+    "hi": 0.65,
+    "timeout_s": 120,
+    "server": "http://localhost:8000",
+    "api_key": ""
+  },
+  "eval": {
+    "command": [
+      "<lerobot-env>/Scripts/lerobot-record.exe",
+      "--robot.type=so101_follower",
+      "--robot.port=<COM口>",
+      "--robot.id=my_awesome_follower_arm",
+      "--robot.cameras={ front: {type: opencv, index_or_path: 1, width: 640, height: 480, fps: 30}, handeye: {type: opencv, index_or_path: 0, width: 640, height: 480, fps: 30}}",
+      "--display_data=false",
+      "--dataset.repo_id=<你的huggingface用户>/eval_evolve",
+      "--dataset.root={out_dir}/dataset",
+      "--dataset.single_task=Pick up the red block and place it on the yellow block",
+      "--dataset.num_episodes={n}",
+      "--dataset.episode_time_s=30",
+      "--dataset.reset_time_s=10",
+      "--dataset.streaming_encoding=true",
+      "--dataset.encoder_threads=2",
+      "--dataset.vcodec=h264",
+      "--dataset.push_to_hub=false",
+      "--policy.path={checkpoint}"
+    ],
+    "cwd": "<lerobot源码目录>",
+    "checkpoint": "<GR00T checkpoint 路径>",
+    "episodes_per_round": 20,
+    "main_camera": "front",
+    "views": {},
+    "timeout_s": 3600
+  },
+  "train": {
+    "command": [
+      "<lerobot-env>/Scripts/lerobot-train.exe",
+      "--dataset.repo_id={dataset_dir}",
+      "--policy.type=act",
+      "--output_dir={out_dir}",
+      "--policy.device=cuda",
+      "--batch_size=8",
+      "--steps=100000",
+      "--save_freq=10000",
+      "--wandb.enable=false",
+      "--policy.push_to_hub=false"
+    ],
+    "cwd": "<lerobot源码目录>",
+    "dataset_dir": "",
+    "base_checkpoint": "",
+    "min_success_episodes": 10,
+    "timeout_s": 21600
+  },
+  "agent": {
+    "model": "deepseek-chat",
+    "base_url": "https://api.deepseek.com",
+    "api_key_env": "DEEPSEEK_API_KEY",
+    "autonomy": "assisted",
+    "temperature": 0.2,
+    "max_steps": 24,
+    "max_rollout_episodes": 60,
+    "max_finetunes": 1,
+    "use_demo_clearance": false,
+    "tool_angle": -90.0,
+    "grasp_wrist": 79.0,
+    "place_wrist": 96.0,
+    "grasp_z": 12.0,
+    "hover_z": 50.0,
+    "place_z": 58.0,
+    "retreat_dx": -16.0,
+    "pause": 1.0,
+    "fixed_jaw_offset": { "frame": "jaw_normal_down", "mm": 8.0 },
+    "block_symmetry_deg": 90.0,
+    "roll_sign": -1.0,
+    "grasp_close_deg": 13.0,
+    "block_mm": 27.0,
+    "max_jaw_misalign_deg": 10.0,
+    "use_place_compensation": false,
+    "use_atomic_compose": false,
+    "hold_translate_min_z": 80.0,
+    "auto_retreat_on_release": true,
+    "settle": 0.8,
+    "arm_pause": 0.5,
+    "z_fix": { "a": 0.6988, "b": -0.12 }
+  },
+  "verify": {
+    "votes": 1,
+    "tol_mm": 12.0,
+    "tol_deg": 12.0,
+    "max_offset_mm": 60.0
+  },
+  "demo": {
+    "phases": [
+      { "name": "approach_grasp", "label": "靠近并夹取", "desc": "从起点接近目标物体，张开夹爪并闭合" },
+      { "name": "transfer_place", "label": "转移并放置", "desc": "带着物体移动到目标位置，再张开夹爪释放" },
+      { "name": "retreat_check", "label": "归位并检查", "desc": "释放后退开，回到安全高度或原位" }
+    ]
+  },
+  "leader": {
+    "port": "COM22",
+    "id": "my_awesome_leader_arm"
+  }
+}
