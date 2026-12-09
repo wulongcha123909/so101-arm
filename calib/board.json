@@ -1,0 +1,18 @@
+{
+  "squares_x": 4,
+  "squares_y": 6,
+  "square_mm": 48.0,
+  "marker_mm": 27.0,
+  "dict": "DICT_6X6_50",
+  "dpi": 300,
+  "print_mm": [
+    192.0,
+    288.0
+  ],
+  "print_note": "打印时选「实际大小/100%」，打印后量方格边长应等于 square_mm",
+  "type": "grid",
+  "markers_x": 5,
+  "markers_y": 6,
+  "sep_mm": 5.0,
+  "note": "实测间距 32mm（标记 27 + 间隔 5），之前误设为 8.1 导致最大 12.4mm 偏差"
+}

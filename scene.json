@@ -1,0 +1,43 @@
+{
+ "ts": "2026-12-07 14:00:06",
+ "ok": true,
+ "ms": 2795,
+ "image": "runs\\look\\20261207-140003.jpg",
+ "objects": {
+  "red": {
+   "u": 350.1,
+   "v": 230.9,
+   "angle": 87.1,
+   "angle_cv": 87.1,
+   "angle_vlm": null,
+   "X": 88.0,
+   "Y": 52.0
+  },
+  "yellow": {
+   "u": 268.8,
+   "v": 177.1,
+   "angle": 15.5,
+   "angle_cv": 15.5,
+   "angle_vlm": null,
+   "X": 15.2,
+   "Y": 7.4
+  },
+  "green": {
+   "u": 308.5,
+   "v": 378.2,
+   "angle": 30.1,
+   "angle_cv": 30.1,
+   "angle_vlm": null,
+   "X": 56.1,
+   "Y": 183.5
+  }
+ },
+ "error": "",
+ "last_grasp": {
+  "color": "red",
+  "angle": 87.1,
+  "wrist_roll": -8.4,
+  "grasped": true,
+  "press": 3.0
+ }
+}

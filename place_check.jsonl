@@ -1,0 +1,2 @@
+{"ts": "2026-11-27 13:31:49", "src": "red", "dst": "yellow", "final": "fail_dropped", "offset_mm": null, "vlm": "unclear", "cv": "fail_dropped", "agree": false, "image": "runs\\look\\20261127-133147.jpg"}
+{"ts": "2026-11-27 13:35:47", "src": "red", "dst": "yellow", "final": "success", "offset_mm": 10.5, "vlm": "success", "cv": "success", "agree": true, "image": "runs\\look\\20261127-133545.jpg"}

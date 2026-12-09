@@ -1,0 +1,44 @@
+{
+ "shoulder_pan": {
+  "P_Coefficient": 16,
+  "D_Coefficient": 32,
+  "I_Coefficient": 0,
+  "Max_Torque_Limit": 1000,
+  "Torque_Limit": 1000
+ },
+ "shoulder_lift": {
+  "P_Coefficient": 16,
+  "D_Coefficient": 32,
+  "I_Coefficient": 0,
+  "Max_Torque_Limit": 1000,
+  "Torque_Limit": 1000
+ },
+ "elbow_flex": {
+  "P_Coefficient": 16,
+  "D_Coefficient": 32,
+  "I_Coefficient": 0,
+  "Max_Torque_Limit": 1000,
+  "Torque_Limit": 1000
+ },
+ "wrist_flex": {
+  "P_Coefficient": 16,
+  "D_Coefficient": 32,
+  "I_Coefficient": 0,
+  "Max_Torque_Limit": 1000,
+  "Torque_Limit": 1000
+ },
+ "wrist_roll": {
+  "P_Coefficient": 16,
+  "D_Coefficient": 32,
+  "I_Coefficient": 0,
+  "Max_Torque_Limit": 1000,
+  "Torque_Limit": 1000
+ },
+ "gripper": {
+  "P_Coefficient": 16,
+  "D_Coefficient": 32,
+  "I_Coefficient": 0,
+  "Max_Torque_Limit": 500,
+  "Torque_Limit": 500
+ }
+}
