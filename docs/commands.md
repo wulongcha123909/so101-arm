@@ -21,8 +21,10 @@ cd C:\Users\wlc\Documents\deepseek-harness\default-workspace\so101-arm
 ## 二、主流程
 
 ```powershell
-& $py -m so101arm.planner --test     # 只排序列
-& $py -m so101arm.planner --run      # 开环执行
+& $py -m so101arm.planner --test        # 只排序列
+& $py -m so101arm.planner --run         # 开环执行
+& $py -m so101arm.planner --run-rsi     # 闭环自改进（LoopROS：回执+恢复+经验复用）
+& $py -m so101arm.planner --harness     # 代码改写（PhysicalRSI：agent 改写技能代码）
 ```
 
 ## 三、硬编码抓放

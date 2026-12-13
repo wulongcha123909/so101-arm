@@ -1,4 +1,4 @@
-# SO-101 智能机械臂项目 · 介绍文档（草稿 v2）
+# SO-101 智能机械臂项目 · 介绍文档
 
 > 本文是项目介绍草稿。**标注 [已实现] / [部分实现] / [已设计·未实现] / [曾实现·已删]** 便于索引。
 
@@ -6,47 +6,19 @@
 
 ## 索引（目录）
 
-- [1. 项目一句话](#1-项目一句话)
-- [2. 为什么做这个项目](#2-为什么做这个项目)
 - [3. 系统架构](#3-系统架构)
 - [4. 关键设计决策](#4-关键设计决策)
 - [5. 自进化](#5-自进化)
 - [6. 规划中的技术](#6-规划中的技术)
   - [6.1 错误报告 Error Reporting [已设计·未实现]](#61-错误报告-error-reporting-已设计未实现)
   - [6.2 演示树 Demo Tree [已实现]](#62-演示树-demo-tree-已实现)
-  - [6.3 演示树提示词生成器 [曾实现·已删]](#63-演示树提示词生成器-曾实现已删)
   - [6.4 TSR/FSR/SSR 指标 [已设计·未实现]](#64-tsrfsrssr-指标-已设计未实现)
-  - [6.5 其余待实现项清单](#65-其余待实现项清单)
-- [7. 当前局限](#7-当前局限)
 - [8. 目录速览](#8-目录速览)
 - [9. 参考资料](#9-参考资料)
   - [9.1 自进化](#91-自进化)
   - [9.2 错误报告 / 失败检测](#92-错误报告--失败检测)
   - [9.3 演示树 / 层次化视频分解](#93-演示树--层次化视频分解)
   - [9.4 资料 → 设计元素 → 状态 对照索引](#94-资料--设计元素--状态-对照索引)
-
----
-
-## 1. 项目一句话
-
-在低成本桌面机械臂 SO-101 上，用「VLM 感知 + 经典运动学/控制 + 遥操作示范」构建一套
-**能抓取、能放置、能自我检验、能记录示范并逐步自我改进**的闭环系统。
-
-核心任务（默认）：**把红色方块放到黄色方块上**。
-
----
-
-## 2. 为什么做这个项目
-
-| 痛点 | 本项目做法 | 状态 |
-|---|---|---|
-| 只靠 VLM 定位不准 | VLM 负责"哪块是哪块"，毫米级交给 CV + 桌面标定 | 已实现 |
-| 只靠 VLM 判角度不稳 | 角度用 HSV 掩膜 + 最小外接矩形，在**板坐标**里拟合 | 已实现 |
-| 抓取偏移靠猜 | 偏移量集中成参数，界面显示"预计落点离目标多远" | 已实现 |
-| 失败之后没有积累 | 判定结果落盘，示范录成"演示树" | 部分实现 |
-| 失败不能自动解释 | 结构化错误报告 | 已设计·未实现 |
-
----
 
 ## 3. 系统架构
 
@@ -120,6 +92,8 @@
 2. **结构化**：`demo_tree` 切成 `task → phase → moment → clip` 四层。
 3. **评估/训练**：`config.eval`、`config.train` 字段存在（lerobot 评估 + ACT 微调），**循环尚未打通**。
 4. **信号**：`verify` 判定结果落盘 `runs/place_check.jsonl`。
+5. **递归自改进 RSI [已实现]**：`planner --run-rsi`（执行回执 + 集内恢复 + 跨集经验复用）。
+6. **Harness 改写 [已实现]**：`planner --harness`（agent 生成/改写技能代码 + 达尔文选择）。
 
 ### 5.2 自进化循环（目标形态，[部分实现]）
 
@@ -133,6 +107,20 @@
 ```
 
 - 虚线框：**未实现**（错误报告、参数自更新、评估-训练闭环）。
+
+### 5.3 递归自改进 RSI [已实现]
+
+两条路线（命令行开关选择，基础模型权重固定、不微调）：
+
+| 命令 | 路线 | 机制 |
+|---|---|---|
+| `planner --run-rsi` | **LoopROS 风格**（约束即策略） | 执行回执 + 集内恢复 + 跨集经验复用 |
+| `planner --harness` | **PhysicalRSI 风格**（Self-Harness） | agent 生成/改写技能代码 + 达尔文选择 |
+
+- **执行回执**（`atoms._receipt`）：每个动作执行后读回真实关节角，判断"命令完成 ≠ 成功"。
+- **集内恢复**（`planner.recover`）：三态判定（done / insufficient / deviation）+ 四动作恢复（relocalize / retract / re-approach / re-grasp）。
+- **经验资源库**（`experience.py`）：版本化约束 + 运动参数 + 工具 + 观测 + 回执 + 结果，跨集复用前过"适用性（逻辑）+ 可行性（物理）"双重把关。
+- **Harness 改写**（`harness.py`）：deepseek 生成 `def skill(a, ctx)` 技能代码，失败后改写，ast 白名单校验（禁止 import / 危险调用），达尔文式保留好版本。
 
 ---
 
@@ -179,20 +167,6 @@
 
 关键帧带**角色**（entry / pre_contact / contact / post_contact / exit / mid），优先取接触前后。
 
-### 6.3 演示树提示词生成器 [曾实现·已删]
-
-曾实现四层提示词（`DemoTree.prompt(level, id)`），后按需求整体回滚删除。设计保留如下，便于日后重建：
-
-| 层 | 问什么 | 输出 JSON | 附图 |
-|---|---|---|---|
-| `task` | 一共几个"搬运"动作，抓什么放什么 | `{num_steps, steps:[{pick, place, relation}]}` | 每段 entry+contact，≤6 张 |
-| `phase` | 这段抓谁、参照谁、放哪个方位、成没成 | `{object_picked, reference_object, relation, phase_status}` | 该段关键帧（去重） |
-| `moment` | 这一下到底夹住没有 | `{grasped, object, grasp_quality}` | 接触单帧 |
-| `clip` | 过程中有没有滑脱 | `{object, slipped, failure}` | 接触前后 ±0.75s |
-
-**方位封闭集合**：`in / on_top_of / behind / in_front_of / left / right`（SeeDo 的 6 关系）。
-
-**配套**：真调模型 `--ask` + 枚举校验 `validate()`（曾实现·已删）。
 
 ### 6.4 TSR/FSR/SSR 指标 [已设计·未实现]
 
@@ -206,29 +180,6 @@
 
 **尚未实现**：`compare(pred_plan, gt_plan)` 与落盘。需要先从演示树抽"计划"（`pick(块) → place(块, relation)`）。
 
-### 6.5 其余待实现项清单
-
-| 项 | 状态 | 说明 |
-|---|---|---|
-| 放置高度自适应（target_height + gap） | 已设计·未实现 | `PLACE_Z` 现硬编码 35 |
-| 块-工具偏移向量在抓取时记录 | 已设计·未实现 | 解决 ±90° 偏移方向歧义 |
-| 示范帧率提升（0.15s/帧 + 接触 3 帧） | 已设计·未实现 | 现在默认 0.5s/帧 |
-| 人工标注工具 annotate | 曾实现·已删 | manual.json 覆盖机制仍在，UI 已删 |
-| probe 观察器 | 曾实现·已删 | 已并入 teleop 右侧三栏 |
-| eval→train→refit 闭环 | 部分实现 | config 脚手架有，流程未连 |
-
----
-
-## 7. 当前局限（诚实清单）
-
-1. **偏移方向歧义**：腕 ±90° 等价使放置偏移可能反 90°，落点偏 ~18mm。
-2. **放置高度硬编码**：`PLACE_Z=35` 假设目标块高 25mm。
-3. **帧率不足**：示范录制默认 0.5s/帧，接触瞬间常漏。
-4. **判定依赖单一俯视相机**：叠放时下面那块被挡住。
-5. **自进化仅雏形**：错误报告、参数自更新、评估-训练闭环尚未打通。
-
----
-
 ## 8. 目录速览
 
 ```
@@ -241,6 +192,9 @@ so101arm/
 ├── table_plane.py  像素↔板坐标     ├── demo_tree.py    演示树
 ├── camera.py       相机            ├── demo_recorder.py 采集器
 ├── hardware.py     连接/限位       └── selftest.py     自检
+├── planner.py      规划器 + RSI
+├── experience.py   经验资源库
+└── harness.py      技能代码改写
 ```
 
 ---
@@ -256,6 +210,8 @@ so101arm/
 - [Self-Rewarding Language Models](https://arxiv.org/abs/2401.10020) — ICML 2024，Meta。自评自奖励闭环。
 - [Open X-Embodiment / RT-X](https://arxiv.org/abs/2310.08864) — ICRA 2024。大规模跨机器人数据。
 - [Agentic Robotics Survey + awesome list](https://github.com/jiaming-ai/awesome-agentic-robotics) — 面向持续自改进的综述。
+- [LoopROS: A Deployable Embodied Recursive Self-Improvement Framework](https://arxiv.org/abs/2612.16642) — 2026，本项目 `--run-rsi` 的来源（约束即策略 + 执行回执 + 经验复用）。
+- [PhysicalRSI 1.0: Recursive Self-Harness for Scaling Embodied Skills](https://mmlab.hk/research/PhysicalRSI) — 2026，港大 MMLab，本项目 `--harness` 的来源（Self-Harness + 改代码 + 达尔文选择）。
 
 ### 9.2 错误报告 / 失败检测
 
@@ -288,5 +244,7 @@ so101arm/
 | RoboCat | 自生成数据微调闭环 | **部分**（config 脚手架，未打通） |
 | Eureka | 反馈信号回灌迭代 | **未实现** |
 | Self-Rewarding LMs | 自判定奖励闭环 | 部分（verify 自判定，无训练回灌） |
+| LoopROS | 执行回执 + 集内恢复 + 经验复用（`--run-rsi`） | **已实现** |
+| PhysicalRSI | Self-Harness + 改代码 + 达尔文选择（`--harness`） | **已实现** |
 
 > 状态标注：已实现 / 部分实现 / 已设计·未实现 / 曾实现·已删。
